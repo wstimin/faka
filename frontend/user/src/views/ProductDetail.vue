@@ -245,13 +245,11 @@
                   </p>
                 </div>
 
-                <div class="mb-8">
+                <div v-if="descriptionHtml" class="mb-8">
                   <h2 class="mb-3 text-sm font-bold uppercase tracking-widest text-muted-foreground">
                     {{ t('productDetail.description') }}
                   </h2>
-                  <p class="text-lg leading-relaxed text-muted-foreground">
-                    {{ getLocalizedText(product.description) }}
-                  </p>
+                  <div class="prose max-w-none dark:prose-invert text-lg leading-relaxed text-muted-foreground [overflow-wrap:anywhere]" v-html="descriptionHtml"></div>
                 </div>
               </div>
 
@@ -317,15 +315,15 @@
         </div>
 
         <!-- Details Content Card -->
-        <div v-if="product.content"
+        <div v-if="contentHtml"
           class="bg-card backdrop-blur-xl border rounded-3xl overflow-hidden mb-12 p-6 md:p-8 lg:p-12 relative">
           <h2
             class="text-2xl font-bold mb-8 text-foreground flex items-center gap-3 border-b pb-6">
             <span class="w-1.5 h-8 bg-primary rounded-full"></span>
             {{ t('productDetail.details') }}
           </h2>
-          <div v-html="processHtmlForDisplay(getLocalizedText(product.content))"
-            class="prose prose-gray dark:prose-invert prose-lg max-w-none theme-prose">
+          <div v-html="contentHtml"
+            class="prose prose-gray dark:prose-invert prose-lg max-w-none theme-prose [overflow-wrap:anywhere]">
           </div>
         </div>
 
@@ -415,7 +413,6 @@ import { ref, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Lock, Minus, Pencil, Plus, RotateCw, Tag, UserPlus, Zap } from 'lucide-vue-next'
 import { getImageUrl } from '../utils/image'
-import { processHtmlForDisplay } from '../utils/content'
 import { useProductDetail } from '../composables/useProductDetail'
 import ProductImageGallery from '../components/product/ProductImageGallery.vue'
 import ProductMobileBar from '../components/product/ProductMobileBar.vue'
@@ -449,7 +446,7 @@ const setupMobileBarObserver = () => {
 
 // 全部业务逻辑由 useProductDetail 提供（与 vault 模板共用，保证功能一致）
 const {
-  getLocalizedText, siteCurrency, formatPrice,
+  getLocalizedText, siteCurrency, formatPrice, descriptionHtml, contentHtml,
   getPurchaseTypeLabel, getFulfillmentTypeLabel, getStockBadgeVariant, getStockStatusLabel,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,

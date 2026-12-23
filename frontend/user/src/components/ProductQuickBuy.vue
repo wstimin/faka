@@ -328,6 +328,7 @@
 
 
 <script setup lang="ts">
+import { cleanProductText } from '../../../shared/productText'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -385,7 +386,7 @@ const quantity = ref(1)
 const purchaseWarning = ref('')
 
 const productTitle = computed(() => getLocalizedText(props.product?.title))
-const productDescription = computed(() => getLocalizedText(props.product?.description))
+const productDescription = computed(() => cleanProductText(getLocalizedText(props.product?.description)))
 
 const formatPromotionRule = (rule: any) => {
   const amount = formatPrice(rule.min_amount, siteCurrency.value)

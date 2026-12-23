@@ -17,11 +17,15 @@ import { getImageUrl } from '@/utils/image'
 import { processHtmlForDisplay, processHtmlForStorage } from '@/utils/content'
 import { useI18n } from 'vue-i18n'
 import TiptapImage from './TiptapImage.vue'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
+import { productMarkup } from '../../../shared/productText'
 
 const props = defineProps<{
   modelValue: string
   placeholder?: string
   uploadUrl?: string
+  productDetail?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -73,8 +77,14 @@ const presetColors = [
   '#ec4899',
 ]
 
+function editorContent(value: string, rich = true) {
+  if (!props.productDetail) return processHtmlForDisplay(value)
+  const html = productMarkup(value, rich, text => marked.parse(text, { async: false, gfm: true, breaks: true }))
+  return DOMPurify.sanitize(processHtmlForDisplay(html))
+}
+
 const editor = useEditor({
-  content: processHtmlForDisplay(props.modelValue),
+  content: editorContent(props.modelValue),
   extensions: [
     StarterKit,
     TextStyle,
@@ -118,6 +128,13 @@ const editor = useEditor({
     TableCell,
   ],
   editorProps: {
+    handlePaste(_view, event): boolean {
+      const data = event.clipboardData
+      if (!props.productDetail || !data || data.files.length || !editor.value) return false
+      const text = data.getData('text/plain')
+      if (!text.trim() || data.getData('text/html') || !/[\r\n]|\\:\/\//.test(text)) return false
+      return editor.value.commands.insertContent(editorContent(text, false))
+    },
     attributes: {
       class: 'prose max-w-none focus:outline-none min-h-[200px] px-4 py-3 text-foreground',
     },
@@ -138,7 +155,7 @@ watch(
         sourceContent.value = value
       }
     } else {
-      const displayValue = processHtmlForDisplay(value)
+      const displayValue = editorContent(value)
       const isSame = editor.value?.getHTML() === displayValue
 
       if (!isSame && editor.value) {
@@ -151,7 +168,7 @@ watch(
 const toggleSourceMode = () => {
   if (isSourceMode.value) {
     if (editor.value) {
-      const displayValue = processHtmlForDisplay(sourceContent.value)
+      const displayValue = editorContent(sourceContent.value)
       editor.value.commands.setContent(displayValue)
       emit('update:modelValue', sourceContent.value)
     }

@@ -5,6 +5,7 @@ import { useHead } from '@unhead/vue'
 import { useAppStore } from '../stores/app'
 import { productAPI } from '../api'
 import { getImageUrl } from '../utils/image'
+import { renderProductText } from '../utils/productText'
 import { useCartStore } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
 import { useUserAuthStore } from '../stores/userAuth'
@@ -60,6 +61,11 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   const loading = ref(true)
   const product = ref<any>(null)
+  const descriptionHtml = computed(() => renderProductText(getLocalizedText(product.value?.description)))
+  const contentHtml = computed(() => {
+    const html = renderProductText(getLocalizedText(product.value?.content), true)
+    return html.trim() === descriptionHtml.value.trim() ? '' : html
+  })
   const relatedPosts = computed<any[]>(() => product.value?.related_posts || [])
   const formatRelatedPostDate = (dateString: string) => {
     if (!dateString) return ''
@@ -694,7 +700,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
 
   return {
     // 国际化/格式化（模板需要）
-    getLocalizedText, siteCurrency, formatPrice,
+    getLocalizedText, siteCurrency, formatPrice, descriptionHtml, contentHtml,
     getPurchaseTypeLabel, getFulfillmentTypeLabel, getStockBadgeVariant, getStockStatusLabel,
     hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
     hasSkuPromotionPrice, getSkuPromotionPriceAmount, getSkuPromotionSaveAmount,

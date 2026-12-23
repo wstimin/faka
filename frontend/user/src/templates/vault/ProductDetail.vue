@@ -186,13 +186,13 @@
       </section>
 
       <!-- 描述 / 详情 -->
-      <section v-if="getLocalizedText(product.description) || product.content" class="py-9">
+      <section v-if="descriptionHtml || contentHtml" class="py-9">
         <div class="mb-[22px] mt-3 flex gap-[26px] border-b-2">
           <span class="-mb-0.5 border-b-[3px] border-primary py-3.5 text-base font-bold text-foreground">{{ t('productDetail.details') }}</span>
         </div>
-        <div class="prose max-w-none dark:prose-invert prose-a:text-primary prose-img:rounded-md">
-          <p v-if="getLocalizedText(product.description)">{{ getLocalizedText(product.description) }}</p>
-          <div v-if="product.content" v-html="processHtmlForDisplay(getLocalizedText(product.content))"></div>
+        <div class="prose max-w-none space-y-5 dark:prose-invert prose-a:text-primary prose-img:rounded-md [overflow-wrap:anywhere]">
+          <div v-if="descriptionHtml" v-html="descriptionHtml"></div>
+          <div v-if="contentHtml" v-html="contentHtml"></div>
         </div>
       </section>
 
@@ -253,7 +253,6 @@ import {
   RotateCw, ShoppingCart, Tag, TicketCheck, UserPlus, Zap,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
-import { processHtmlForDisplay } from '../../utils/content'
 import { useProductDetail } from '../../composables/useProductDetail'
 import VaultProductMobileBar from './components/VaultProductMobileBar.vue'
 
@@ -278,7 +277,7 @@ const setupMobileBarObserver = () => {
 }
 
 const {
-  getLocalizedText, siteCurrency, formatPrice,
+  getLocalizedText, siteCurrency, formatPrice, descriptionHtml, contentHtml,
   getFulfillmentTypeLabel, getPurchaseTypeLabel, getStockStatusLabel, getStockBadgeVariant,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,

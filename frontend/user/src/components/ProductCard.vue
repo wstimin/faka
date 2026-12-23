@@ -91,7 +91,7 @@
       </div>
 
       <p class="hidden md:block text-muted-foreground text-sm mb-6 line-clamp-2">
-        {{ getLocalizedText(product.description) }}
+        {{ cleanProductText(getLocalizedText(product.description)) }}
       </p>
 
       <div class="flex items-center justify-between border-t pt-2 md:pt-4 mt-auto">
@@ -162,6 +162,7 @@
 </template>
 
 <script setup lang="ts">
+import { cleanProductText } from '../../../shared/productText'
 import { useI18n } from 'vue-i18n'
 import { computed, ref, watch } from 'vue'
 import { ArrowRight, ChevronRight, Image as ImageIcon, Lock, Pencil, ShoppingCart, UserPlus, Zap } from 'lucide-vue-next'
