@@ -1936,6 +1936,8 @@ const messages = {
         card: {
           dimensions: '{width} x {height}',
           editName: '点击编辑名称',
+          copyLink: '复制链接',
+          linkCopied: '素材链接已复制',
           renameSaved: '名称已更新',
         },
         batch: {
@@ -6515,6 +6517,8 @@ const messages = {
         card: {
           dimensions: '{width} x {height}',
           editName: '點擊編輯名稱',
+          copyLink: '複製連結',
+          linkCopied: '素材連結已複製',
           renameSaved: '名稱已更新',
         },
         batch: {
@@ -11094,6 +11098,8 @@ const messages = {
         card: {
           dimensions: '{width} x {height}',
           editName: 'Click to edit name',
+          copyLink: 'Copy link',
+          linkCopied: 'Media link copied',
           renameSaved: 'Name updated',
         },
         batch: {

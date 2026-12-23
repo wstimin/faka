@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import ListPagination from '@/components/ListPagination.vue'
 import { getImageUrl } from '@/utils/image'
+import { copyText } from '@/utils/clipboard'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import { confirmAction } from '@/utils/confirm'
 import FileInput from '@/components/FileInput.vue'
@@ -75,6 +76,16 @@ async function fetchMedia(page = 1) {
     // silent on fetch error
   } finally {
     loading.value = false
+  }
+}
+
+async function copyLink(path: string) {
+  const url = new URL(getImageUrl(path), document.baseURI).href
+  try {
+    await copyText(url)
+    notifySuccess(t('admin.media.card.linkCopied'))
+  } catch {
+    window.prompt(t('admin.media.card.copyLink'), url)
   }
 }
 
@@ -330,8 +341,10 @@ onMounted(() => fetchMedia(1))
           <div v-if="batchMode" class="absolute left-2 top-2 z-20 rounded bg-background/90 p-1 shadow-sm">
             <Checkbox :model-value="selectedIds.has(item.id)" @update:model-value="() => toggleSelect(item.id)" />
           </div>
-          <!-- Hover overlay with delete -->
-          <div v-if="!batchMode" class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+          <div v-if="!batchMode" class="absolute inset-x-0 bottom-0 flex flex-wrap content-center justify-center gap-2 bg-black/40 transition-opacity [@media(hover:hover)]:top-0 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+            <Button size="sm" variant="secondary" :disabled="!item.path" @click="copyLink(item.path)">
+              {{ t('admin.media.card.copyLink') }}
+            </Button>
             <Button size="sm" variant="destructive" @click="handleDelete(item)">
               {{ t('admin.common.delete') }}
             </Button>
