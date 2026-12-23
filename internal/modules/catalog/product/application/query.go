@@ -171,7 +171,7 @@ func (s *Service) GetPublicBySlugForTenant(tenant reseller.TenantContext, resell
 
 // ListAdmin 获取后台商品列表
 // isActive 为三态上架筛选：nil=不限，true=仅已上架，false=仅已下架。
-func (s *Service) ListAdmin(categoryID, search, fulfillmentType, stockStatus string, hasWholesalePrices, isActive *bool, lowStockThreshold int, page, pageSize int) ([]productdomain.Product, int64, error) {
+func (s *Service) ListAdmin(categoryID, search, fulfillmentType, stockStatus string, hasWholesalePrices, isActive *bool, inTrash bool, lowStockThreshold int, page, pageSize int) ([]productdomain.Product, int64, error) {
 	filter := productcontract.ListFilter{
 		Page:               page,
 		PageSize:           pageSize,
@@ -181,6 +181,7 @@ func (s *Service) ListAdmin(categoryID, search, fulfillmentType, stockStatus str
 		StockStatus:        normalizeStockStatus(stockStatus),
 		HasWholesalePrices: hasWholesalePrices,
 		IsActive:           isActive,
+		InTrash:            inTrash,
 		LowStockThreshold:  lowStockThreshold,
 		OnlyActive:         false,
 		WithCategory:       true,

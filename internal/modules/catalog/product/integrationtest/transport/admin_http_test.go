@@ -13,6 +13,7 @@ import (
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	memberleveldomain "github.com/dujiao-next/internal/modules/memberlevel/domain"
@@ -34,7 +35,6 @@ import (
 	productwrite "github.com/dujiao-next/internal/modules/catalog/product/application/write"
 	productgormstore "github.com/dujiao-next/internal/modules/catalog/product/store/gormstore"
 	producthttp "github.com/dujiao-next/internal/modules/catalog/product/transport/http"
-	memberlevelgormstore "github.com/dujiao-next/internal/modules/memberlevel/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/gin-gonic/gin"
@@ -69,38 +69,14 @@ func (unit *productWriteUoW) WithinTransaction(fn func(productwrite.TransactionR
 }
 
 type productAdminUoW struct {
-	products          *productgormstore.ProductStore
-	productSKUs       *productgormstore.SKUStore
-	cardSecrets       *cardsecretgormstore.Store
-	cardSecretBatches *cardsecretgormstore.BatchStore
-	memberLevelPrices *memberlevelgormstore.PriceStore
-	carts             *cartgormstore.Store
-	productMappings   *mappinggormstore.MappingStore
+	products *productgormstore.ProductStore
+	carts    *cartgormstore.Store
 }
 
 func (unit *productAdminUoW) WithinTransaction(fn func(productadmin.DeleteRepositories) error) error {
-	if fn == nil {
-		return nil
-	}
 	return unit.products.Transaction(func(tx *gorm.DB) error {
-		return fn(productadmin.DeleteRepositories{
-			Products:          unit.products.BindTx(tx),
-			CardSecrets:       unit.cardSecrets.BindTx(tx),
-			CardSecretBatches: unit.cardSecretBatches.BindTx(tx),
-			SKUs:              unit.productSKUs.BindTx(tx),
-			MemberLevelPrices: memberlevelgormstore.NewPriceStore(tx),
-			Carts:             unit.carts.WithTx(tx),
-			ProductMappings:   unit.productMappings.WithTx(tx),
-		})
+		return fn(productadmin.DeleteRepositories{Products: unit.products.BindTx(tx), Carts: unit.carts.WithTx(tx)})
 	})
-}
-
-type orderHistoryStore struct{ db *gorm.DB }
-
-func (s *orderHistoryStore) CountOrderItemsByProduct(productID uint) (int64, error) {
-	var count int64
-	err := s.db.Model(&orderdomain.OrderItem{}).Where("product_id = ?", productID).Count(&count).Error
-	return count, err
 }
 
 type paymentChannelStore struct{ db *gorm.DB }
@@ -143,9 +119,7 @@ func setupAdminProductHandlerTest(t *testing.T) (*producthttp.AdminProductHandle
 	productStore := productgormstore.NewProductStore(db)
 	skuStore := productgormstore.NewSKUStore(db)
 	cardSecretStore := cardsecretgormstore.New(db)
-	cardSecretBatchStore := cardsecretgormstore.NewBatch(db)
 	categoryStore := categorygormstore.NewCategoryStore(db)
-	memberLevelPriceStore := memberlevelgormstore.NewPriceStore(db)
 	mappingStore := mappinggormstore.NewMappingStore(db)
 	skuMappingStore := mappinggormstore.NewSKUMappingStore(db)
 	cartStore := cartgormstore.New(db)
@@ -157,19 +131,11 @@ func setupAdminProductHandlerTest(t *testing.T) (*producthttp.AdminProductHandle
 			Stock:      cardSecretStore,
 		}),
 		AdminService: productadmin.NewAdminService(productadmin.Options{
-			Products:    productStore,
-			Categories:  categoryStore,
-			CardSecrets: cardSecretStore,
-			Orders:      &orderHistoryStore{db: db},
-			Transactions: &productAdminUoW{
-				products:          productStore,
-				productSKUs:       skuStore,
-				cardSecrets:       cardSecretStore,
-				cardSecretBatches: cardSecretBatchStore,
-				memberLevelPrices: memberLevelPriceStore,
-				carts:             cartStore,
-				productMappings:   mappingStore,
-			},
+			Products:     productStore,
+			Categories:   categoryStore,
+			CardSecrets:  cardSecretStore,
+			Orders:       ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes"),
+			Transactions: &productAdminUoW{products: productStore, carts: cartStore},
 		}),
 		WriteService: productwrite.NewWriteService(productwrite.Options{
 			Products:        productStore,
@@ -503,5 +469,16 @@ func TestAdminProductListFiltersByActiveState(t *testing.T) {
 	got = listSlugs("is_active=0&search=" + url.QueryEscape("绝不匹配的关键词"))
 	if len(got) != 0 {
 		t.Fatalf("is_active=0 + non-matching search should be empty, got %+v", got)
+	}
+	router := gin.New()
+	producthttp.RegisterAdminRoutes(router.Group("/admin"), h)
+	path := fmt.Sprintf("/admin/products/%d", active.ID)
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodDelete, path, nil))
+	if listSlugs("")[active.Slug] || !listSlugs("trash=1")[active.Slug] || listSlugs("trash=1")[inactive.Slug] {
+		t.Fatal("recycled product must appear only in trash")
+	}
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, path+"/restore", nil))
+	if len(listSlugs("trash=1")) != 0 || !listSlugs("is_active=0")[active.Slug] {
+		t.Fatal("restore must return product to unlisted inventory")
 	}
 }

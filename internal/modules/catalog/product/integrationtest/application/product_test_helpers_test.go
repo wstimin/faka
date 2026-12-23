@@ -28,8 +28,6 @@ import (
 	cartdomain "github.com/dujiao-next/internal/modules/cart/domain"
 	cartgormstore "github.com/dujiao-next/internal/modules/cart/infrastructure/gormstore"
 	categorygormstore "github.com/dujiao-next/internal/modules/catalog/category/infrastructure/gormstore"
-	mappinggormstore "github.com/dujiao-next/internal/modules/catalog/mapping/infrastructure/gormstore"
-	memberlevelgormstore "github.com/dujiao-next/internal/modules/memberlevel/infrastructure/gormstore"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -77,16 +75,13 @@ func newProductServiceForTest(t *testing.T) (catalogproductbootstrap.Services, *
 	}
 
 	return catalogproductbootstrap.New(catalogproductbootstrap.Dependencies{
-		Products:          productgormstore.NewProductStore(db),
-		SKUs:              productgormstore.NewSKUStore(db),
-		CardSecrets:       cardsecretgormstore.New(db),
-		CardSecretBatches: cardsecretgormstore.NewBatch(db),
-		Categories:        categorygormstore.NewCategoryStore(db),
-		MemberLevelPrices: memberlevelgormstore.NewPriceStore(db),
-		Carts:             cartgormstore.New(db),
-		ProductMappings:   mappinggormstore.NewMappingStore(db),
-		Orders:            ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes"),
-		PaymentChannels:   paymentgormstore.NewChannelStore(db),
+		Products:        productgormstore.NewProductStore(db),
+		SKUs:            productgormstore.NewSKUStore(db),
+		CardSecrets:     cardsecretgormstore.New(db),
+		Categories:      categorygormstore.NewCategoryStore(db),
+		Carts:           cartgormstore.New(db),
+		Orders:          ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes"),
+		PaymentChannels: paymentgormstore.NewChannelStore(db),
 	}), db
 }
 

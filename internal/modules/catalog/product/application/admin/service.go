@@ -6,6 +6,7 @@ import productdomain "github.com/dujiao-next/internal/modules/catalog/product/do
 type ProductRepository interface {
 	GetByID(id string) (*productdomain.Product, error)
 	GetAdminByID(id string) (*productdomain.Product, error)
+	Restore(id string) error
 	QuickUpdate(id string, fields map[string]interface{}) error
 }
 
@@ -16,52 +17,33 @@ type CategoryRepository interface {
 
 // CardSecretStockRepository 提供删除商品前的库存占用检查。
 type CardSecretStockRepository interface {
-	CountAvailable(productID, skuID uint) (int64, error)
 	CountReserved(productID, skuID uint) (int64, error)
 }
 
-// OrderHistoryRepository 提供删除商品前的成交记录检查。
+// OrderHistoryRepository 提供删除商品前的未完成订单检查。
 type OrderHistoryRepository interface {
-	CountOrderItemsByProduct(productID uint) (int64, error)
+	CountOpenOrderItemsByProduct(productID uint) (int64, error)
 }
 
 type ProductDeleteRepository interface {
 	Delete(id string) error
 }
 
-type CardSecretDeleteRepository interface {
-	DeleteByProduct(productID uint) error
-}
-
-type CardSecretBatchDeleteRepository interface {
-	DeleteByProduct(productID uint) error
-}
-
-type SKUDeleteRepository interface {
-	DeleteByProduct(productID uint) error
-}
-
-type MemberLevelPriceDeleteRepository interface {
-	DeleteByProduct(productID uint) error
-}
+// 关联数据清理端口不参与可恢复的商品删除。
+type CardSecretDeleteRepository interface{ DeleteByProduct(productID uint) error }
+type CardSecretBatchDeleteRepository interface{ DeleteByProduct(productID uint) error }
+type SKUDeleteRepository interface{ DeleteByProduct(productID uint) error }
+type MemberLevelPriceDeleteRepository interface{ DeleteByProduct(productID uint) error }
+type ProductMappingDeleteRepository interface{ DeleteByLocalProduct(productID uint) error }
 
 type CartDeleteRepository interface {
 	DeleteByProduct(productID uint) error
 }
 
-type ProductMappingDeleteRepository interface {
-	DeleteByLocalProduct(productID uint) error
-}
-
-// DeleteRepositories 是一次商品级联删除事务中绑定的全部窄端口。
+// DeleteRepositories 将下架和清理购物车绑定到同一事务。
 type DeleteRepositories struct {
-	Products          ProductDeleteRepository
-	CardSecrets       CardSecretDeleteRepository
-	CardSecretBatches CardSecretBatchDeleteRepository
-	SKUs              SKUDeleteRepository
-	MemberLevelPrices MemberLevelPriceDeleteRepository
-	Carts             CartDeleteRepository
-	ProductMappings   ProductMappingDeleteRepository
+	Products ProductDeleteRepository
+	Carts    CartDeleteRepository
 }
 
 // UnitOfWork 隔离应用层与具体数据库事务实现。

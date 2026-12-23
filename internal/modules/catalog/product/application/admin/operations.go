@@ -7,9 +7,9 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 )
 
-// Delete 删除商品，并在确认无库存和成交记录后级联清理关联数据。
+// Delete 移入回收站，保留历史交易和恢复所需的数据。
 func (s *AdminService) Delete(id string) error {
-	product, err := s.products.GetByID(id)
+	product, err := s.products.GetAdminByID(id)
 	if err != nil {
 		return err
 	}
@@ -18,22 +18,20 @@ func (s *AdminService) Delete(id string) error {
 	}
 
 	// 事务前校验，避免 SQLite 在读后写场景中发生自锁。
-	available, err := s.cardSecrets.CountAvailable(product.ID, 0)
-	if err != nil {
-		return err
-	}
-	if available > 0 {
-		return productcontract.ErrProductHasStock
-	}
 	reserved, err := s.cardSecrets.CountReserved(product.ID, 0)
 	if err != nil {
 		return err
 	}
-	if reserved > 0 {
+	for _, sku := range product.SKUs {
+		if sku.ManualStockLocked > 0 {
+			return productcontract.ErrProductHasStock
+		}
+	}
+	if reserved > 0 || product.ManualStockLocked > 0 {
 		return productcontract.ErrProductHasStock
 	}
 
-	orderCount, err := s.orders.CountOrderItemsByProduct(product.ID)
+	orderCount, err := s.orders.CountOpenOrderItemsByProduct(product.ID)
 	if err != nil {
 		return err
 	}
@@ -42,27 +40,14 @@ func (s *AdminService) Delete(id string) error {
 	}
 
 	return s.transactions.WithinTransaction(func(repositories DeleteRepositories) error {
-		if err := repositories.CardSecrets.DeleteByProduct(product.ID); err != nil {
-			return err
-		}
-		if err := repositories.CardSecretBatches.DeleteByProduct(product.ID); err != nil {
-			return err
-		}
-		if err := repositories.SKUs.DeleteByProduct(product.ID); err != nil {
-			return err
-		}
-		if err := repositories.MemberLevelPrices.DeleteByProduct(product.ID); err != nil {
-			return err
-		}
 		if err := repositories.Carts.DeleteByProduct(product.ID); err != nil {
-			return err
-		}
-		if err := repositories.ProductMappings.DeleteByLocalProduct(product.ID); err != nil {
 			return err
 		}
 		return repositories.Products.Delete(id)
 	})
 }
+
+func (s *AdminService) Restore(id string) error { return s.products.Restore(id) }
 
 // QuickUpdate 快速更新商品部分字段（如 is_active、sort_order）。
 func (s *AdminService) QuickUpdate(id string, fields map[string]interface{}) (*productdomain.Product, error) {

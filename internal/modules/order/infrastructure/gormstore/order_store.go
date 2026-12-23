@@ -774,13 +774,17 @@ func (r *Store) SumPendingGuestQuantityByRiskIP(riskIP string, productIDs []uint
 	return result, nil
 }
 
-// CountOrderItemsByProduct 统计商品关联的订单项数量
-func (r *Store) CountOrderItemsByProduct(productID uint) (int64, error) {
+// CountOpenOrderItemsByProduct 统计仍可能支付或需要履约的订单项
+func (r *Store) CountOpenOrderItemsByProduct(productID uint) (int64, error) {
 	if productID == 0 {
 		return 0, errors.New("invalid product id")
 	}
 	var count int64
-	if err := r.db.Model(&orderdomain.OrderItem{}).Where("deleted_at IS NULL AND product_id = ?", productID).Count(&count).Error; err != nil {
+	if err := r.db.Model(&orderdomain.OrderItem{}).
+		Joins("JOIN orders ON orders.id = order_items.order_id").
+		Where("order_items.deleted_at IS NULL AND orders.deleted_at IS NULL AND order_items.product_id = ?", productID).
+		Where("orders.status IN ?", []string{constants.OrderStatusPendingPayment, constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusPartiallyDelivered}).
+		Count(&count).Error; err != nil {
 		return 0, err
 	}
 	return count, nil

@@ -353,6 +353,7 @@ export const adminAPI = {
   updateProductWholesalePrices: (id: number, data: { wholesale_prices: AdminWholesalePrice[] }) =>
     api.patch(`/admin/products/${id}/wholesale-prices`, data),
   deleteProduct: (id: number) => api.delete(`/admin/products/${id}`),
+  restoreProduct: (id: number) => api.post('/admin/products/' + id + '/restore'),
   batchUpdateProductStatus: (ids: number[], isActive: boolean) => api.post('/admin/products/batch-status', { ids, is_active: isActive }),
   batchUpdateProductCategory: (ids: number[], categoryId: number) => api.post('/admin/products/batch-category', { ids, category_id: categoryId }),
   batchUpdateProductStockDisplay: (ids: number[], stockDisplayMode: string) =>

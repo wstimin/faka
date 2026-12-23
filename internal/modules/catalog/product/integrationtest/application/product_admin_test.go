@@ -5,6 +5,9 @@ import (
 	"strconv"
 	"testing"
 
+	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
+	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
+	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	paymentgormstore "github.com/dujiao-next/internal/modules/payment/infrastructure/gormstore"
 
 	cardsecretgormstore "github.com/dujiao-next/internal/modules/cardsecret/infrastructure/gormstore"
@@ -25,8 +28,6 @@ import (
 	cartdomain "github.com/dujiao-next/internal/modules/cart/domain"
 	cartgormstore "github.com/dujiao-next/internal/modules/cart/infrastructure/gormstore"
 	categorygormstore "github.com/dujiao-next/internal/modules/catalog/category/infrastructure/gormstore"
-	mappinggormstore "github.com/dujiao-next/internal/modules/catalog/mapping/infrastructure/gormstore"
-	memberlevelgormstore "github.com/dujiao-next/internal/modules/memberlevel/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
@@ -140,44 +141,63 @@ func TestProductServiceDeleteCascade(t *testing.T) {
 		t.Fatalf("create sku mapping: %v", err)
 	}
 
+	if err := db.AutoMigrate(&fulfillmentdomain.Fulfillment{}); err != nil {
+		t.Fatal(err)
+	}
+	orders := ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes")
+	order := orderdomain.Order{OrderNo: "archive-1", UserID: 42, Status: constants.OrderStatusPaid}
+	if err := orders.Create(&order, []orderdomain.OrderItem{{ProductID: product.ID, SKUID: sku.ID, TitleJSON: product.TitleJSON, Quantity: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Admin.Delete(productID); !errors.Is(err, productcontract.ErrProductHasOrderRecord) {
+		t.Fatalf("paid order must block recycling: %v", err)
+	}
+	if err := db.Model(&order).Update("status", constants.OrderStatusCompleted).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&fulfillmentdomain.Fulfillment{OrderID: order.ID, Payload: "delivery-1"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	insertCardSecrets(t, db, product.ID, sku.ID, cardsecretdomain.StatusUsed, 1)
+	insertCardSecrets(t, db, product.ID, sku.ID, cardsecretdomain.StatusAvailable, 1)
+	guest := orderdomain.Order{OrderNo: "archive-guest", GuestEmail: "guest@example.com", GuestPassword: "test-only", Status: constants.OrderStatusDelivered}
+	if err := orders.Create(&guest, []orderdomain.OrderItem{{ProductID: product.ID, SKUID: sku.ID, TitleJSON: product.TitleJSON, Quantity: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&fulfillmentdomain.Fulfillment{OrderID: guest.ID, Payload: "guest-delivery"}).Error; err != nil {
+		t.Fatal(err)
+	}
 	// 执行删除
 	if err := svc.Admin.Delete(productID); err != nil {
 		t.Fatalf("delete product: %v", err)
 	}
 
-	// 验证所有关联数据已被软删除
-	var skuCount int64
-	db.Model(&productdomain.ProductSKU{}).Where("product_id = ? AND deleted_at IS NULL", product.ID).Count(&skuCount)
-	if skuCount != 0 {
-		t.Errorf("expected 0 SKUs after delete, got %d", skuCount)
+	assertProductRelationCount(t, db, &productdomain.ProductSKU{}, "product_id = ? AND deleted_at IS NULL", product.ID, 1)
+	assertProductRelationCount(t, db, &memberleveldomain.MemberLevelPrice{}, "product_id = ? AND deleted_at IS NULL", product.ID, 1)
+	assertProductRelationCount(t, db, &cardsecretdomain.Secret{}, "product_id = ? AND deleted_at IS NULL", product.ID, 2)
+	assertProductRelationCount(t, db, &cartdomain.Item{}, "product_id = ? AND deleted_at IS NULL", product.ID, 0)
+	assertProductRelationCount(t, db, &mappingdomain.Mapping{}, "local_product_id = ? AND deleted_at IS NULL", product.ID, 1)
+	assertProductRelationCount(t, db, &mappingdomain.SKUMapping{}, "product_mapping_id = ? AND deleted_at IS NULL", pm.ID, 1)
+	guestHistory, err := orders.GetByOrderNoAndGuest(guest.OrderNo, guest.GuestEmail, "test-only")
+	if err != nil || guestHistory == nil || len(guestHistory.Items) != 1 || guestHistory.Fulfillment == nil || guestHistory.Fulfillment.Payload != "guest-delivery" {
+		t.Fatalf("guest delivery unavailable: %v", err)
 	}
-
-	var mlpCount int64
-	db.Model(&memberleveldomain.MemberLevelPrice{}).
-		Where("product_id = ? AND deleted_at IS NULL", product.ID).
-		Count(&mlpCount)
-	if mlpCount != 0 {
-		t.Errorf("expected 0 member level prices after delete, got %d", mlpCount)
+	history, err := orders.GetByIDAndUser(order.ID, 42)
+	if err != nil || history == nil || len(history.Items) != 1 || history.Items[0].ProductID != product.ID || history.Fulfillment == nil || history.Fulfillment.Payload != "delivery-1" {
+		t.Fatalf("missing history or delivery: %+v %v", history, err)
 	}
-
-	var cartCount int64
-	db.Model(&cartdomain.Item{}).Where("product_id = ? AND deleted_at IS NULL", product.ID).Count(&cartCount)
-	if cartCount != 0 {
-		t.Errorf("expected 0 cart items after delete, got %d", cartCount)
+	repo := productgormstore.NewProductStore(db)
+	for _, filter := range []productcontract.ListFilter{{}, {OnlyActive: true}, {OnlyActive: true, InTrash: true}} {
+		if _, n, err := repo.List(filter); err != nil || n != 0 {
+			t.Fatalf("visible after delete: %d %v", n, err)
+		}
 	}
-
-	var pmCount int64
-	db.Model(&mappingdomain.Mapping{}).Where("local_product_id = ? AND deleted_at IS NULL", product.ID).Count(&pmCount)
-	if pmCount != 0 {
-		t.Errorf("expected 0 product mappings after delete, got %d", pmCount)
+	if rows, n, err := repo.List(productcontract.ListFilter{InTrash: true}); err != nil || n != 1 || len(rows) != 1 || rows[0].IsActive {
+		t.Fatalf("trash: %d %v", n, err)
 	}
-
-	var smCount int64
-	db.Model(&mappingdomain.SKUMapping{}).Where("product_mapping_id = ? AND deleted_at IS NULL", pm.ID).Count(&smCount)
-	if smCount != 0 {
-		t.Errorf("expected 0 SKU mappings after delete, got %d", smCount)
+	if err := repo.Update(&product); !errors.Is(err, productcontract.ErrNotFound) {
+		t.Fatalf("stale update: %v", err)
 	}
-
 	// 验证商品本身已被软删除
 	var productCount int64
 	db.Model(&productdomain.Product{}).Where("id = ? AND deleted_at IS NULL", product.ID).Count(&productCount)
@@ -187,6 +207,22 @@ func TestProductServiceDeleteCascade(t *testing.T) {
 	var deletedProduct productdomain.Product
 	if err := db.Where("id = ? AND deleted_at IS NOT NULL", product.ID).First(&deletedProduct).Error; err != nil {
 		t.Fatalf("expected soft-deleted product row to remain persisted: %v", err)
+	}
+	if err := svc.Admin.Restore(productID); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := repo.GetAdminByID(productID)
+	if err != nil || restored == nil || restored.IsActive || restored.InTrash || len(restored.SKUs) != 1 {
+		t.Fatalf("bad restore: %+v %v", restored, err)
+	}
+	if err := db.Model(&productdomain.Product{}).Where("id = ?", product.ID).Update("deleted_at", db.NowFunc()).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, n, err := repo.List(productcontract.ListFilter{InTrash: true}); err != nil || n != 0 {
+		t.Fatalf("legacy product should not be recoverable: %d %v", n, err)
+	}
+	if err := svc.Admin.Restore(productID); !errors.Is(err, productcontract.ErrNotFound) {
+		t.Fatalf("legacy restore: %v", err)
 	}
 }
 
@@ -201,16 +237,13 @@ func TestProductServiceDeleteRollsBackCascadeWhenProductDeleteFails(t *testing.T
 		err:         deleteFailure,
 	}
 	service := catalogproductbootstrap.New(catalogproductbootstrap.Dependencies{
-		Products:          productRepo,
-		SKUs:              productgormstore.NewSKUStore(db),
-		CardSecrets:       cardsecretgormstore.New(db),
-		CardSecretBatches: cardsecretgormstore.NewBatch(db),
-		Categories:        categorygormstore.NewCategoryStore(db),
-		MemberLevelPrices: memberlevelgormstore.NewPriceStore(db),
-		Carts:             cartgormstore.New(db),
-		ProductMappings:   mappinggormstore.NewMappingStore(db),
-		Orders:            ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes"),
-		PaymentChannels:   paymentgormstore.NewChannelStore(db),
+		Products:        productRepo,
+		SKUs:            productgormstore.NewSKUStore(db),
+		CardSecrets:     cardsecretgormstore.New(db),
+		Categories:      categorygormstore.NewCategoryStore(db),
+		Carts:           cartgormstore.New(db),
+		Orders:          ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes"),
+		PaymentChannels: paymentgormstore.NewChannelStore(db),
 	})
 
 	product := productdomain.Product{

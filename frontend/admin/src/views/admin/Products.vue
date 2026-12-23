@@ -27,6 +27,8 @@ const loading = ref(false)
 const searchQuery = ref('')
 const stockStatus = ref('all')
 const statusFilter = ref('all')
+const inTrash = ref(false)
+let listRequest = 0
 const wholesaleStatus = ref('all')
 const categoryFilter = ref('all')
 const route = useRoute()
@@ -74,7 +76,8 @@ const runBatch = async (ids: number[], call: (ids: number[]) => Promise<any>, re
   try {
     const res = await call(ids)
     const data = res.data.data as { success_count?: number } | null
-    notifySuccess(t(resultKey, { success: data?.success_count || 0, total: ids.length }))
+    const notify = data?.success_count === ids.length ? notifySuccess : notifyError
+    notify(t(resultKey, { success: data?.success_count || 0, total: ids.length }))
     selectedIds.value = new Set()
     fetchProducts()
   } catch (err: any) { notifyError(err?.response?.data?.message || err?.message) } finally { batchOperating.value = false }
@@ -227,6 +230,7 @@ const autoStockBadgeClass = (product: AdminProduct) => {
 }
 
 const fetchProducts = async (options: ListFetchOptions = {}) => {
+  const request = ++listRequest
   if (!options.preserveRows) loading.value = true
   selectedIds.value = new Set()
   try {
@@ -236,17 +240,19 @@ const fetchProducts = async (options: ListFetchOptions = {}) => {
       search: searchQuery.value,
       stock_status: stockStatus.value,
       is_active: statusQueryValue(),
+      trash: inTrash.value ? 1 : undefined,
       wholesale: wholesaleStatus.value,
       category_id: categoryFilter.value === 'all' ? undefined : categoryFilter.value,
     })
+    if (request !== listRequest) return
     products.value = res.data.data || []
     if (res.data.pagination) {
       Object.assign(pagination, res.data.pagination)
     }
   } catch (err) {
-    if (!options.preserveRows) products.value = []
+    if (request === listRequest && !options.preserveRows) products.value = []
   } finally {
-    if (!options.preserveRows) loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
@@ -376,6 +382,26 @@ const handleModalSuccess = () => {
   fetchProducts()
 }
 
+const switchTrash = () => {
+  inTrash.value = !inTrash.value
+  products.value = []
+  selectedIds.value = new Set()
+  editingSortId.value = null
+  editingCategoryId.value = null
+  resetFilters()
+}
+
+const handleRestore = async (product: AdminProduct) => {
+  try {
+    await adminAPI.restoreProduct(product.id)
+    notifySuccess(t('admin.products.restored'))
+    if (products.value.length === 1 && pagination.page > 1) pagination.page--
+    await fetchProducts()
+  } catch (err: any) {
+    if (!isNotifiedError(err)) notifyError(err?.message || t('admin.products.restoreFailed'))
+  }
+}
+
 const handleDelete = async (product: AdminProduct) => {
   const confirmed = await confirmAction({ description: t('admin.products.confirmDelete', { name: getLocalizedText(product.title) }), confirmText: t('admin.common.delete'), variant: 'destructive' })
   if (!confirmed) return
@@ -489,8 +515,13 @@ watch(
 <template>
   <div class="space-y-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h1 class="text-2xl font-semibold">{{ t('admin.products.title') }}</h1>
-      <Button class="w-full sm:w-auto" @click="openCreateModal">{{ t('admin.products.create') }}</Button>
+      <h1 class="text-2xl font-semibold">{{ inTrash ? t('admin.products.trash') : t('admin.products.title') }}</h1>
+      <div class="flex gap-2">
+        <Button variant="outline" :disabled="batchOperating" @click="switchTrash">
+          {{ inTrash ? t('admin.products.backToList') : t('admin.products.trash') }}
+        </Button>
+        <Button v-if="!inTrash" @click="openCreateModal">{{ t('admin.products.create') }}</Button>
+      </div>
     </div>
 
     <div class="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -542,7 +573,7 @@ watch(
             </SelectContent>
           </Select>
         </div>
-        <div class="w-full md:w-48">
+        <div v-if="!inTrash" class="w-full md:w-48">
           <Select v-model="statusFilter" @update:modelValue="handleSearch">
             <SelectTrigger class="h-9 w-full">
               <SelectValue :placeholder="t('admin.products.filters.statusPlaceholder')" />
@@ -613,29 +644,29 @@ watch(
       <Table class="min-w-[920px]">
         <TableHeader class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
           <TableRow>
-            <TableHead class="w-10 px-3 py-3">
+            <TableHead v-if="!inTrash" class="w-10 px-3 py-3">
               <Checkbox :model-value="allSelected ? true : (selectedIds.size > 0 ? 'indeterminate' : false)" @update:model-value="toggleSelectAll" />
             </TableHead>
             <TableHead class="px-6 py-3">{{ t('admin.products.table.id') }}</TableHead>
             <TableHead class="px-6 py-3 min-w-[320px]">{{ t('admin.products.table.name') }}</TableHead>
             <TableHead class="px-6 py-3">{{ t('admin.products.table.price') }}</TableHead>
             <TableHead class="px-6 py-3 min-w-[220px]">{{ t('admin.products.table.category') }}</TableHead>
-            <TableHead class="px-6 py-3">{{ t('admin.products.table.sort') }}</TableHead>
-            <TableHead class="px-6 py-3">{{ t('admin.products.table.status') }}</TableHead>
+            <TableHead v-if="!inTrash" class="px-6 py-3">{{ t('admin.products.table.sort') }}</TableHead>
+            <TableHead v-if="!inTrash" class="px-6 py-3">{{ t('admin.products.table.status') }}</TableHead>
             <TableHead class="px-6 py-3 text-right">{{ t('admin.products.table.action') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody class="divide-y divide-border">
           <TableRow v-if="loading">
-            <TableCell :colspan="8" class="p-0">
+            <TableCell :colspan="inTrash ? 5 : 8" class="p-0">
               <TableSkeleton :columns="7" :rows="5" />
             </TableCell>
           </TableRow>
           <TableRow v-else-if="products.length === 0">
-            <TableCell colspan="8" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.products.empty') }}</TableCell>
+            <TableCell :colspan="inTrash ? 5 : 8" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.products.empty') }}</TableCell>
           </TableRow>
           <TableRow v-for="product in products" :key="product.id" class="hover:bg-muted/30">
-            <TableCell class="w-10 px-3 py-4">
+            <TableCell v-if="!inTrash" class="w-10 px-3 py-4">
               <Checkbox :model-value="selectedIds.has(product.id)" @update:model-value="() => toggleSelect(product.id)" />
             </TableCell>
             <TableCell class="px-6 py-4">
@@ -701,7 +732,8 @@ watch(
               </div>
             </TableCell>
             <TableCell class="px-6 py-4 min-w-[220px]">
-              <div v-if="editingCategoryId === product.id" class="min-w-[140px]">
+              <span v-if="inTrash">{{ getProductCategoryLabel(product.category) || t('admin.products.uncategorized') }}</span>
+              <div v-else-if="editingCategoryId === product.id" class="min-w-[140px]">
                 <Select
                   :modelValue="String(product.category_id || '')"
                   @update:modelValue="(val) => saveCategory(product, val)"
@@ -731,7 +763,7 @@ watch(
                 {{ product.category ? getProductCategoryLabel(product.category) : t('admin.products.uncategorized') }}
               </span>
             </TableCell>
-            <TableCell class="px-6 py-4">
+            <TableCell v-if="!inTrash" class="px-6 py-4">
               <div v-if="editingSortId === product.id" class="flex items-center gap-1">
                 <Input
                   :id="`sort-input-${product.id}`"
@@ -753,7 +785,7 @@ watch(
                 {{ product.sort_order || 0 }}
               </span>
             </TableCell>
-            <TableCell class="px-6 py-4">
+            <TableCell v-if="!inTrash" class="px-6 py-4">
               <span
                 class="inline-flex cursor-pointer rounded-full border px-2.5 py-1 text-xs transition-colors"
                 :class="product.is_active ? 'text-emerald-700 border-emerald-200 bg-emerald-50 hover:bg-emerald-100' : 'text-muted-foreground border-border bg-muted/30 hover:bg-muted/50'"
@@ -764,7 +796,8 @@ watch(
               </span>
             </TableCell>
             <TableCell class="px-6 py-4 text-right">
-              <div class="flex flex-wrap items-center justify-end gap-2">
+              <Button v-if="inTrash" size="sm" variant="outline" @click="handleRestore(product)">{{ t('admin.products.restore') }}</Button>
+              <div v-else class="flex flex-wrap items-center justify-end gap-2">
                 <Button size="sm" variant="outline" @click="openEditById(product.id)">{{ t('admin.products.actions.edit') }}</Button>
                 <Button size="sm" variant="destructive" @click="handleDelete(product)">{{ t('admin.products.actions.delete') }}</Button>
               </div>

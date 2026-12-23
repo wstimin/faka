@@ -14,8 +14,8 @@ import (
 func TestAdminServiceDeleteStopsBeforeTransactionWhenStockExists(t *testing.T) {
 	transactions := &unitOfWorkStub{}
 	service := NewAdminService(Options{
-		Products:     &productRepositoryStub{product: &productdomain.Product{ID: 7}},
-		CardSecrets:  stockRepositoryStub{available: 1},
+		Products:     &productRepositoryStub{adminProduct: &productdomain.Product{ID: 7}},
+		CardSecrets:  stockRepositoryStub{reserved: 1},
 		Orders:       orderRepositoryStub{},
 		Transactions: transactions,
 	})
@@ -31,17 +31,12 @@ func TestAdminServiceDeleteStopsBeforeTransactionWhenStockExists(t *testing.T) {
 func TestAdminServiceDeleteUsesAllCascadePorts(t *testing.T) {
 	deleted := make(map[string]int)
 	repositories := DeleteRepositories{
-		Products:          productDeleteStub{deleted: deleted},
-		CardSecrets:       productRelationDeleteStub{name: "card_secrets", deleted: deleted},
-		CardSecretBatches: productRelationDeleteStub{name: "card_secret_batches", deleted: deleted},
-		SKUs:              productRelationDeleteStub{name: "skus", deleted: deleted},
-		MemberLevelPrices: productRelationDeleteStub{name: "member_level_prices", deleted: deleted},
-		Carts:             productRelationDeleteStub{name: "carts", deleted: deleted},
-		ProductMappings:   productMappingDeleteStub{deleted: deleted},
+		Products: productDeleteStub{deleted: deleted},
+		Carts:    productRelationDeleteStub{name: "carts", deleted: deleted},
 	}
 	transactions := &unitOfWorkStub{repositories: repositories}
 	service := NewAdminService(Options{
-		Products:     &productRepositoryStub{product: &productdomain.Product{ID: 9}},
+		Products:     &productRepositoryStub{adminProduct: &productdomain.Product{ID: 9}},
 		CardSecrets:  stockRepositoryStub{},
 		Orders:       orderRepositoryStub{},
 		Transactions: transactions,
@@ -53,7 +48,7 @@ func TestAdminServiceDeleteUsesAllCascadePorts(t *testing.T) {
 	if !transactions.called {
 		t.Fatal("expected cascade to run inside the unit of work")
 	}
-	for _, name := range []string{"product", "card_secrets", "card_secret_batches", "skus", "member_level_prices", "carts", "product_mappings"} {
+	for _, name := range []string{"product", "carts"} {
 		if deleted[name] != 1 {
 			t.Errorf("expected %s delete once, got %d", name, deleted[name])
 		}
@@ -148,6 +143,8 @@ func (repository *productRepositoryStub) QuickUpdate(_ string, fields map[string
 	return nil
 }
 
+func (repository *productRepositoryStub) Restore(string) error { return nil }
+
 type categoryRepositoryStub struct {
 	categories map[string]*categorydomain.Category
 	children   map[string]int64
@@ -162,12 +159,7 @@ func (repository categoryRepositoryStub) CountChildren(id string) (int64, error)
 }
 
 type stockRepositoryStub struct {
-	available int64
-	reserved  int64
-}
-
-func (repository stockRepositoryStub) CountAvailable(uint, uint) (int64, error) {
-	return repository.available, nil
+	reserved int64
 }
 
 func (repository stockRepositoryStub) CountReserved(uint, uint) (int64, error) {
@@ -178,7 +170,7 @@ type orderRepositoryStub struct {
 	count int64
 }
 
-func (repository orderRepositoryStub) CountOrderItemsByProduct(uint) (int64, error) {
+func (repository orderRepositoryStub) CountOpenOrderItemsByProduct(uint) (int64, error) {
 	return repository.count, nil
 }
 
@@ -208,14 +200,5 @@ type productRelationDeleteStub struct {
 
 func (repository productRelationDeleteStub) DeleteByProduct(uint) error {
 	repository.deleted[repository.name]++
-	return nil
-}
-
-type productMappingDeleteStub struct {
-	deleted map[string]int
-}
-
-func (repository productMappingDeleteStub) DeleteByLocalProduct(uint) error {
-	repository.deleted["product_mappings"]++
 	return nil
 }

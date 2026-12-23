@@ -23,7 +23,7 @@ import (
 
 // ProductQueries 是后台商品列表/详情读取所需的最小用例接口。
 type ProductQueries interface {
-	ListAdmin(categoryID, search, fulfillmentType, stockStatus string, hasWholesalePrices, isActive *bool, lowStockThreshold int, page, pageSize int) ([]productdomain.Product, int64, error)
+	ListAdmin(categoryID, search, fulfillmentType, stockStatus string, hasWholesalePrices, isActive *bool, inTrash bool, lowStockThreshold int, page, pageSize int) ([]productdomain.Product, int64, error)
 	GetAdminByID(id string) (*productdomain.Product, error)
 	ApplyAutoStockCounts(products []productdomain.Product) error
 }
@@ -39,6 +39,7 @@ type ProductAdminCommands interface {
 	UpdateWholesalePrices(id string, prices []productdomain.WholesalePriceInput) (*productdomain.Product, error)
 	QuickUpdate(id string, fields map[string]interface{}) (*productdomain.Product, error)
 	Delete(id string) error
+	Restore(id string) error
 }
 
 // LowStockThresholdProvider 提供仪表盘低库存阈值。
@@ -122,7 +123,7 @@ func (h *AdminProductHandler) GetAdminProducts(c *gin.Context) {
 	if h.settings != nil {
 		lowStockThreshold = h.settings.GetDashboardLowStockThreshold()
 	}
-	products, total, err := h.products.ListAdmin(categoryID, search, fulfillmentType, stockStatus, hasWholesalePrices, isActive, lowStockThreshold, page, pageSize)
+	products, total, err := h.products.ListAdmin(categoryID, search, fulfillmentType, stockStatus, hasWholesalePrices, isActive, c.Query("trash") == "1", lowStockThreshold, page, pageSize)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.product_fetch_failed", err)
 		return
@@ -745,6 +746,18 @@ func (h *AdminProductHandler) BatchDeleteProducts(c *gin.Context) {
 		}
 	}
 	response.Success(c, gin.H{"total": len(req.IDs), "success_count": successCount, "failed_ids": failedIDs})
+}
+
+func (h *AdminProductHandler) RestoreProduct(c *gin.Context) {
+	if err := h.admin.Restore(c.Param("id")); err != nil {
+		if errors.Is(err, productcontract.ErrNotFound) {
+			ginutil.RespondError(c, response.CodeNotFound, "error.product_not_found", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.product_restore_failed", err)
+		return
+	}
+	response.Success(c, nil)
 }
 
 // DeleteProduct 删除商品

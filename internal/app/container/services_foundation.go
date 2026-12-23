@@ -127,16 +127,13 @@ func (c *Container) initIdentityAndCatalogServices() {
 	}, uploadlocal.New("uploads"))
 	c.AffiliateService = affiliateapp.NewService(c.AffiliateRepo, c.UserStore, c.OrderStore, c.ProductRepo, c.SettingService)
 	productServices := catalogproductbootstrap.New(catalogproductbootstrap.Dependencies{
-		Products:          c.ProductRepo,
-		SKUs:              c.ProductSKURepo,
-		CardSecrets:       c.CardSecretRepo,
-		CardSecretBatches: c.CardSecretBatchRepo,
-		Categories:        c.CategoryRepo,
-		MemberLevelPrices: c.MemberLevelPriceRepo,
-		Carts:             c.CartRepo,
-		ProductMappings:   c.ProductMappingRepo,
-		Orders:            c.OrderStore,
-		PaymentChannels:   c.PaymentChannelStore,
+		Products:        c.ProductRepo,
+		SKUs:            c.ProductSKURepo,
+		CardSecrets:     c.CardSecretRepo,
+		Categories:      c.CategoryRepo,
+		Carts:           c.CartRepo,
+		Orders:          c.OrderStore,
+		PaymentChannels: c.PaymentChannelStore,
 	})
 	c.ProductReadService = productServices.Read
 	c.ProductAdminService = productServices.Admin

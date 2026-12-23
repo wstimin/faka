@@ -46,7 +46,12 @@ func (r *ProductStore) Transaction(fn func(tx *gorm.DB) error) error {
 func (r *ProductStore) List(filter productcontract.ListFilter) ([]productdomain.Product, int64, error) {
 	var products []productdomain.Product
 
-	query := r.db.Model(&productdomain.Product{}).Where("products.deleted_at IS NULL")
+	query := r.db.Model(&productdomain.Product{})
+	if filter.InTrash && !filter.OnlyActive {
+		query = query.Where("products.deleted_at IS NOT NULL AND products.in_trash = ?", true).Order("products.deleted_at DESC")
+	} else {
+		query = query.Where("products.deleted_at IS NULL")
+	}
 	if filter.WithCategory {
 		query = query.Preload("Category", "deleted_at IS NULL")
 	}
@@ -278,7 +283,9 @@ func (r *ProductStore) Create(product *productdomain.Product) error {
 // 而 SKU 删除是硬删除，级联 upsert 会把已删除的规格按原 ID 重新插回（issue #344）。
 // SKU 一律由 SKURepository 独占管理。
 func (r *ProductStore) Update(product *productdomain.Product) error {
-	return r.db.Omit(clause.Associations).Save(product).Error
+	// 防止编辑时用旧快照覆盖回收站状态。
+	result := r.db.Model(product).Where("deleted_at IS NULL").Select("*").Omit(clause.Associations, "DeletedAt", "InTrash").Updates(product)
+	return productUpdateResult(result)
 }
 
 // QuickUpdate 快速更新商品指定字段
@@ -286,9 +293,22 @@ func (r *ProductStore) QuickUpdate(id string, fields map[string]interface{}) err
 	return r.db.Model(&productdomain.Product{}).Where("id = ? AND deleted_at IS NULL", id).Updates(fields).Error
 }
 
-// Delete 删除商品
+// Delete 保留规格、价格、库存和上游映射。
 func (r *ProductStore) Delete(id string) error {
-	return r.db.Model(&productdomain.Product{}).Where("id = ? AND deleted_at IS NULL", id).Update("deleted_at", time.Now()).Error
+	return productUpdateResult(r.db.Model(&productdomain.Product{}).Where("id = ? AND deleted_at IS NULL", id).
+		Updates(map[string]any{"is_active": false, "in_trash": true, "deleted_at": time.Now()}))
+}
+
+func (r *ProductStore) Restore(id string) error {
+	return productUpdateResult(r.db.Model(&productdomain.Product{}).Where("id = ? AND deleted_at IS NOT NULL AND in_trash = ?", id, true).
+		Updates(map[string]any{"is_active": false, "in_trash": false, "deleted_at": nil}))
+}
+
+func productUpdateResult(result *gorm.DB) error {
+	if result.Error == nil && result.RowsAffected == 0 {
+		return productcontract.ErrNotFound
+	}
+	return result.Error
 }
 
 // CountBySlug 统计 slug 数量（含软删除记录：products.slug 唯一索引同样约束已删除商品）

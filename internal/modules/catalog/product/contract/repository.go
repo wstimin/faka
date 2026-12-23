@@ -11,6 +11,7 @@ import (
 // IsActive 与 OnlyActive 都是上架状态条件，分工不同：OnlyActive 是公开侧强制的
 // 「必须上架」开关；IsActive 是后台可选的三态筛选，nil 不限、true 仅已上架、false 仅已下架。
 type ListFilter struct {
+	InTrash            bool
 	Page               int
 	PageSize           int
 	CategoryID         string
@@ -37,6 +38,7 @@ type Repository interface {
 	Create(item *productdomain.Product) error
 	Update(item *productdomain.Product) error
 	Delete(id string) error
+	Restore(id string) error
 	CountBySlug(slug string, excludeID *string) (int64, error)
 	ReserveManualStock(productID uint, quantity int) (int64, error)
 	ReleaseManualStock(productID uint, quantity int) (int64, error)

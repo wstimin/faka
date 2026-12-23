@@ -44,6 +44,7 @@ type Product struct {
 	SortOrder            int                 `gorm:"default:0;index" json:"sort_order"`                                   // 排序权重
 	CreatedAt            time.Time           `gorm:"index" json:"created_at"`                                             // 创建时间
 	UpdatedAt            time.Time           `json:"updated_at"`                                                          // 更新时间
+	InTrash              bool                `gorm:"not null;default:false" json:"-"`                                     // 仅标记可恢复的商品，排除旧版已清理规格的记录
 	DeletedAt            *time.Time          `gorm:"index" json:"-"`                                                      // 软删除时间
 
 	// 关联
