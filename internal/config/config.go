@@ -92,6 +92,9 @@ type JWTConfig struct {
 	SecretKey             string `mapstructure:"secret"`
 	ExpireHours           int    `mapstructure:"expire_hours"`
 	RememberMeExpireHours int    `mapstructure:"remember_me_expire_hours"`
+	// MaxSessionHours 限制会话的绝对生命周期（小时）。0 表示不限制。
+	// 仅管理端滑动续期使用：单次 token 到期后可续期，但整段会话不会超过该时长。
+	MaxSessionHours int `mapstructure:"max_session_hours"`
 }
 
 // BootstrapConfig 启动初始化配置
@@ -253,8 +256,15 @@ func DefaultCORSAllowedHeaders() []string {
 
 // SecurityConfig 安全配置
 type SecurityConfig struct {
-	LoginRateLimit LoginRateLimitConfig `mapstructure:"login_rate_limit"`
-	PasswordPolicy PasswordPolicyConfig `mapstructure:"password_policy"`
+	LoginRateLimit    LoginRateLimitConfig    `mapstructure:"login_rate_limit"`
+	AdminAPIRateLimit AdminAPIRateLimitConfig `mapstructure:"admin_api_rate_limit"`
+	PasswordPolicy    PasswordPolicyConfig    `mapstructure:"password_policy"`
+}
+
+// AdminAPIRateLimitConfig limits machine requests by source IP and verified token.
+type AdminAPIRateLimitConfig struct {
+	WindowSeconds int `mapstructure:"window_seconds"`
+	MaxRequests   int `mapstructure:"max_requests"`
 }
 
 // LoginRateLimitConfig 登录限流配置
@@ -334,6 +344,7 @@ func Load() *Config {
 	viper.SetDefault("database.pool.conn_max_idle_time_seconds", 0)
 	viper.SetDefault("jwt.secret", "change-me-in-production")
 	viper.SetDefault("jwt.expire_hours", 24)
+	viper.SetDefault("jwt.max_session_hours", 168)
 	viper.SetDefault("user_jwt.secret", "user-change-me-in-production")
 	viper.SetDefault("user_jwt.expire_hours", 24)
 	viper.SetDefault("user_jwt.remember_me_expire_hours", 168)
@@ -386,6 +397,8 @@ func Load() *Config {
 	viper.SetDefault("security.login_rate_limit.window_seconds", 300)
 	viper.SetDefault("security.login_rate_limit.max_attempts", 5)
 	viper.SetDefault("security.login_rate_limit.block_seconds", 900)
+	viper.SetDefault("security.admin_api_rate_limit.window_seconds", 60)
+	viper.SetDefault("security.admin_api_rate_limit.max_requests", 120)
 	viper.SetDefault("security.password_policy.min_length", 8)
 	viper.SetDefault("security.password_policy.require_upper", true)
 	viper.SetDefault("security.password_policy.require_lower", true)

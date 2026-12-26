@@ -28,6 +28,7 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/2fa/status", Action: "GET"},
 				{Object: "/admin/ads/render/:slotCode", Action: "GET"},
 				{Object: "/admin/password", Action: "PUT"},                       // 所有管理员均可修改自己密码
+				{Object: "/admin/auth/refresh", Action: "POST"},                  // 所有管理员均可续期自己的会话
 				{Object: "/admin/ads/impression", Action: "POST"},                // 广告曝光埋点，所有管理员可触发
 				{Object: "/admin/2fa/setup", Action: "POST"},                     // 自助绑定 2FA
 				{Object: "/admin/2fa/enable", Action: "POST"},                    // 自助启用 2FA
@@ -91,6 +92,10 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/member-level-prices", Action: "*"},
 				{Object: "/admin/member-level-prices/batch", Action: "POST"},
 				{Object: "/admin/member-level-prices/:id", Action: "DELETE"},
+				{Object: "/admin/member-user-prices", Action: "GET"},
+				{Object: "/admin/member-user-prices/batch", Action: "POST"},
+				{Object: "/admin/member-user-prices/:id", Action: "DELETE"},
+				{Object: "/admin/users", Action: "GET"}, // 用户专属价页面要先搜索用户
 				{Object: "/admin/post-categories", Action: "GET"},
 				{Object: "/admin/post-categories", Action: "POST"},
 				{Object: "/admin/post-categories/:id", Action: "PUT"},
@@ -122,6 +127,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/users/:id/2fa", Action: "DELETE"}, // 客服协助用户重置丢失 TOTP+恢复码 的 2FA
 				{Object: "/admin/user-login-logs", Action: "GET"},
 				{Object: "/admin/wallet/recharges", Action: "GET"},
+				{Object: "/admin/wallet/recharges/:id", Action: "GET"},
+				{Object: "/admin/wallet/recharges/:id/manual-confirm-payment", Action: "POST"},
 				{Object: "/admin/payments", Action: "GET"},
 				{Object: "/admin/payments/:id", Action: "GET"},
 				{Object: "/admin/gift-cards", Action: "GET"},
@@ -194,6 +201,8 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/payments/:id", Action: "GET"},
 				{Object: "/admin/payments/export", Action: "GET"},
 				{Object: "/admin/payment-channels", Action: "*"},
+				{Object: "/admin/payment-channels/checkout-default", Action: "GET"},
+				{Object: "/admin/payment-channels/checkout-default", Action: "PUT"},
 				{Object: "/admin/payment-channels/:id", Action: "*"},
 				{Object: "/admin/payment-channels/:id/wechatpay-public-key-test", Action: "POST"},
 				{Object: "/admin/orders", Action: "GET"},
@@ -218,6 +227,9 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/gift-cards", Action: "GET"},
 				{Object: "/admin/gift-cards/export", Action: "POST"},
 				{Object: "/admin/wallet/recharges", Action: "GET"},
+				{Object: "/admin/wallet/recharges/:id", Action: "GET"},
+				{Object: "/admin/wallet/recharges/:id/manual-confirm-payment", Action: "POST"},
+				{Object: "/admin/wallet/recharges/:id/manual-refund", Action: "POST"},
 				{Object: "/admin/users/:id/wallet", Action: "GET"},
 				{Object: "/admin/users/:id/wallet/transactions", Action: "GET"},
 				{Object: "/admin/users/:id/wallet/adjust", Action: "POST"},
@@ -255,6 +267,10 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/authz/admins", Action: "*"},
 				{Object: "/admin/authz/admins/:id", Action: "*"},
 				{Object: "/admin/authz/admins/:id/roles", Action: "*"},
+				{Object: "/admin/authz/admins/:id/api-tokens", Action: "GET"},
+				{Object: "/admin/authz/admins/:id/api-tokens", Action: "POST"},
+				{Object: "/admin/authz/admins/:id/api-tokens/:token_id", Action: "DELETE"},
+				{Object: "/admin/authz/admins/:id/api-tokens/:token_id/rotate", Action: "POST"},
 				{Object: "/admin/authz/admins/:id/2fa/reset", Action: "POST"}, // 超管重置目标管理员 2FA（handler 仍二次校验 isSuper）
 				{Object: "/admin/authz/policies", Action: "*"},
 				{Object: "/admin/authz/permissions/catalog", Action: "GET"},

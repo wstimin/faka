@@ -47,6 +47,7 @@ func normalizeSiteSetting(value map[string]interface{}) jsonmap.JSON {
 	normalized[constants.SettingFieldSiteCurrency] = normalizeSiteCurrency(value[constants.SettingFieldSiteCurrency])
 	normalized["template_mode"] = normalizeSiteTemplateMode(value["template_mode"])
 	normalized[constants.SettingFieldStorefrontTemplate] = normalizeStorefrontTemplate(value[constants.SettingFieldStorefrontTemplate])
+	normalized[constants.SettingFieldSiteDefaultTheme] = normalizeSiteDefaultTheme(value[constants.SettingFieldSiteDefaultTheme])
 
 	if raw, ok := value["languages"]; ok {
 		normalized["languages"] = normalizeSiteLanguages(raw)
@@ -332,13 +333,26 @@ func normalizeSiteTemplateMode(raw interface{}) string {
 	return "card"
 }
 
+// normalizeSiteDefaultTheme 归一化站点默认主题（system / light / dark），默认 light。
+func normalizeSiteDefaultTheme(raw interface{}) string {
+	switch normalizeSettingText(raw) {
+	case constants.SiteThemeSystem:
+		return constants.SiteThemeSystem
+	case constants.SiteThemeDark:
+		return constants.SiteThemeDark
+	default:
+		return constants.SiteThemeDefault
+	}
+}
+
 // normalizeStorefrontTemplate 归一化店面模板，未知模板回退 classic。
 func normalizeStorefrontTemplate(raw interface{}) string {
 	switch template := normalizeSettingText(raw); template {
-	case constants.StorefrontTemplateVault, constants.StorefrontTemplateLiujin:
+	case constants.StorefrontTemplateVault, constants.StorefrontTemplateLiujin, constants.StorefrontTemplateAtelier:
 		return template
+	default:
+		return constants.StorefrontTemplateDefault
 	}
-	return constants.StorefrontTemplateDefault
 }
 
 func normalizeNavConfig(value map[string]interface{}) jsonmap.JSON {

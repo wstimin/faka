@@ -20,6 +20,8 @@ application: the Go backend, the customer storefront, and the admin panel.
 
 ## 店面模板
 
+`v1.6.3-faka.12` 同步官方主分支 `58922e8`，支持经典、数字保险库、鎏金、精密科技四套模板。后台可配置默认明暗模式及结算默认支付渠道。商品回收站继续保留历史订单、卡密和定价数据，恢复后默认下架。
+
 `v1.5.3-faka.6` 新增鎏金模板。后台「系统设置 → 模板配置」可选择经典、数字保险库或「鎏金模板」，保存后刷新前台生效。鎏金使用暖米白、复古金和深棕灰配色，复用现有购买流程；游客查询和会员订单采用紧凑表格，点击「查看卡密」在当前页面弹出原始发货内容，可复制或下载。超过接口预览上限的内容只允许下载完整版，避免复制不完整内容。首页、商品中心和分类页跟随后台切换卡片或列表布局。
 
 ## 网页版本更新
@@ -53,24 +55,13 @@ GitHub Release 正式安装包已启用后台更新。登录后台后点击顶�
 ## ❤️ Brand Partners (Sponsors)
 
 <table>
-
-<tr>
-<td width="180"><a href="https://www.vmrack.net/?ref_code=5iXmGUMf5f5"><img src="assets/partners/vmrack.jpeg" alt="CCTK.AI" width="150"></a></td>
-<td><a href="https://www.vmrack.net/?ref_code=5iXmGUMf5f5">Vmrack.com</a> 全球自动化云基础设施服务商 提供先进的云服务器、裸金属、CDN、媒体处理、对象存储和网络解决方案，助力企业轻松上云。
-⚡️官方合作闪购款，仅需76刀/年，三网优化线路，助力您业务起飞，<a href="https://www.vmrack.net/vps/flash-deals/2082383856451452928?ref_code=5iXmGUMf5f5">👉点我直达</a>
-</td>
-</tr>
-
-<tr>
-<td width="180"><a href="https://www.99cdn.com/"><img src="assets/partners/99cdn.jpg" alt="openmodel" width="150"></a></td>
-<td>99CDN 自建 CDN 平台，自主管理节点 · 智能流量调度 · 多级缓存加速。 <a href="https://www.99cdn.com/">99CDN</a> 是 EasyLink 旗下的商业化自建 CDN 与 DNS 智能调度平台，支持边缘缓存、分片缓存、多级回源、GTM 调度与边缘计算能力。</td>
-</tr>
-
 <tr>
 <td width="180"><a href="https://niub.me"><img src="assets/partners/niub.png" alt="openmodel" width="150"></a></td>
-<td> <a href="https://niub.me">NIUB — 数字服务，一站直达(DujiaoNext自营旗舰店)</a> 正在寻找更便捷的 AI 服务、社交账号或数字礼品卡？NIUB（niub.me）专注提供多种虚拟商品与数字服务，让不同类型的数字需求都能在一个站点完成选购。
-我们重视清晰的商品信息、明确的交付方式和负责任的售后支持。每件商品的账号类型、适用地区、有效期限、使用条件与售后范围，均以对应商品页面说明为准。
-访问 NIUB，探索更多数字服务与虚拟商品。</td>
+<td> <a href="https://niub.me">NIUB — 数字服务，一站直达(DujiaoNext自营旗舰店)</a> 正在寻找更便捷的 AI 服务、社交账号或数字礼品卡？NIUB（niub.me）专注提供多种虚拟商品与数字服务，让不同类型的数字需求都能在一个站点完成选购。</td>
+</tr>
+<tr>
+<td width="180"><a href="https://t.me/okktrxbot"><img src="assets/partners/okk-bot.png" alt="openmodel" width="150"></a></td>
+<td> <a href="https://t.me/okktrxbot">OKK能量-能量租赁 · 转 USDT 省 80%+ 手续费 · 钱包出入账实时监听 · 群聊秒查地址</a> 转 USDT 前先租一笔能量，比直接消耗 TRX 更省手续费。能量谷峰计价制，采用全网智能比价，自动选择最低报价。</td>
 </tr>
 
 

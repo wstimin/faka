@@ -7,10 +7,12 @@ import (
 
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
+
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
 )
 
 func TestSiteStorefrontTemplateRoundTrip(t *testing.T) {
-	for _, template := range []string{"classic", "vault", "liujin", "unknown"} {
+	for _, template := range []string{"classic", "vault", "liujin", "atelier", "unknown"} {
 		t.Run(template, func(t *testing.T) {
 			svc := NewService(newMockSettingRepo())
 			result, err := svc.Update(constants.SettingKeySiteConfig, map[string]interface{}{
@@ -91,6 +93,33 @@ func TestUpdateCallbackRoutesSettingIncludesDujiaoPayWebhook(t *testing.T) {
 	}
 	if _, ok := result["unexpected_field_should_be_dropped"]; ok {
 		t.Fatalf("unexpected field kept in callback route setting")
+	}
+}
+
+func TestSiteDefaultThemeNormalized(t *testing.T) {
+	cases := []struct {
+		name  string
+		input interface{}
+		want  string
+	}{
+		{"missing", nil, constants.SiteThemeLight},
+		{"invalid", "blue", constants.SiteThemeLight},
+		{"non-string", 1, constants.SiteThemeLight},
+		{"light", "light", constants.SiteThemeLight},
+		{"system", "system", constants.SiteThemeSystem},
+		{"dark", "dark", constants.SiteThemeDark},
+		{"padded", "  light  ", constants.SiteThemeLight},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := normalizeSiteSetting(map[string]interface{}{
+				constants.SettingFieldSiteDefaultTheme: tc.input,
+			})
+			if got := result[constants.SettingFieldSiteDefaultTheme]; got != tc.want {
+				t.Fatalf("default_theme = %v, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -517,7 +546,7 @@ func TestUpdateOrderRefundSettingNormalized(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse normalized max_refund_days failed: %v", err)
 	}
-	if maxDays != NormalizeOrderRefundConfig(OrderRefundConfig{MaxRefundDays: 5000}).MaxRefundDays {
+	if maxDays != NormalizeOrderRefundConfig(settingscontract.OrderRefundConfig{MaxRefundDays: 5000}).MaxRefundDays {
 		t.Fatalf("unexpected clamped max_refund_days: %v", result[OrderConfigFieldMaxRefundDays])
 	}
 }
@@ -770,5 +799,26 @@ func TestUpdateSiteSettingValidatesContactLinks(t *testing.T) {
 	}
 	if _, err := svc.Update(constants.SettingKeySiteConfig, map[string]interface{}{"contact": map[string]interface{}{}}); err != nil {
 		t.Fatalf("empty contact links rejected: %v", err)
+	}
+}
+
+func TestNormalizeStorefrontTemplate(t *testing.T) {
+	cases := []struct {
+		raw  interface{}
+		want string
+	}{
+		{raw: nil, want: constants.StorefrontTemplateClassic},
+		{raw: "", want: constants.StorefrontTemplateClassic},
+		{raw: "classic", want: constants.StorefrontTemplateClassic},
+		{raw: "vault", want: constants.StorefrontTemplateVault},
+		{raw: "  vault  ", want: constants.StorefrontTemplateVault},
+		{raw: "atelier", want: constants.StorefrontTemplateAtelier},
+		{raw: "  atelier  ", want: constants.StorefrontTemplateAtelier},
+		{raw: "unknown", want: constants.StorefrontTemplateClassic},
+	}
+	for _, tc := range cases {
+		if got := normalizeStorefrontTemplate(tc.raw); got != tc.want {
+			t.Fatalf("normalizeStorefrontTemplate(%v) = %q, want %q", tc.raw, got, tc.want)
+		}
 	}
 }

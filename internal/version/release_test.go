@@ -40,6 +40,7 @@ func TestIsNewerVersion(t *testing.T) {
 		{"v1.0.1", "v1.0.0", true},
 		{"v1.1.0", "v1.0.9", true},
 		{"v2.0.0", "v1.99.99", true},
+		{"v1.6.3-faka.12", "v1.5.3-faka.11", true},
 		{"v1.5.3-faka.6", "v1.5.2-vmq-web.5", true},
 		{"v1.5.2-vmq-web.5", "v1.5.3-faka.6", false},
 		{"v1.0.0", "v1.0.0", false},

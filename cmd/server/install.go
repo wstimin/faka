@@ -20,12 +20,8 @@ func initializeWebInstallation(ctx context.Context, databasePath string, input i
 	if err := gormdb.InitDB("sqlite", databasePath, gormdb.DBPoolConfig{MaxOpenConns: 1, MaxIdleConns: 1}, "release"); err != nil {
 		return err
 	}
-	db, err := gormdb.DB.DB()
-	if err != nil {
-		return err
-	}
 	defer func() {
-		if err := db.Close(); result == nil {
+		if err := gormdb.CloseDB(); result == nil {
 			result = err
 		}
 	}()
@@ -36,7 +32,7 @@ func initializeWebInstallation(ctx context.Context, databasePath string, input i
 	if _, err := adminapplication.InitDefaultAdmin(adminstore.New(gormdb.DB), input.AdminUser, input.AdminPassword); err != nil {
 		return err
 	}
-	_, err = settingsstore.New(gormdb.DB).Upsert(constants.SettingKeySiteConfig, jsonmap.JSON{
+	_, err := settingsstore.New(gormdb.DB).Upsert(constants.SettingKeySiteConfig, jsonmap.JSON{
 		constants.SettingFieldSiteCurrency: "CNY",
 		"brand":                            map[string]interface{}{"site_name": "Dujiao Next", "site_url": input.SiteURL},
 	})

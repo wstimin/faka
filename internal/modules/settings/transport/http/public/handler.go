@@ -130,6 +130,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 		"languages":                              append([]string(nil), constants.SupportedLocales...),
 		constants.SettingFieldSiteCurrency:       constants.SiteCurrencyDefault,
 		constants.SettingFieldStorefrontTemplate: constants.StorefrontTemplateDefault,
+		constants.SettingFieldSiteDefaultTheme:   constants.SiteThemeDefault,
 		"contact": map[string]interface{}{
 			"telegram": "",
 			"whatsapp": "",

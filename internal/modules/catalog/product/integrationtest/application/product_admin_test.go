@@ -109,6 +109,13 @@ func TestProductServiceDeleteCascade(t *testing.T) {
 		t.Fatalf("create member level price: %v", err)
 	}
 
+	exclusive := memberleveldomain.UserProductPrice{
+		UserID: 42, ProductID: product.ID, SKUID: sku.ID, DiscountRate: money.FromDecimal(decimal.NewFromInt(80)),
+	}
+	if err := db.Create(&exclusive).Error; err != nil {
+		t.Fatal(err)
+	}
+
 	// 创建购物车项
 	cart := cartdomain.Item{
 		UserID:          1,
@@ -210,6 +217,10 @@ func TestProductServiceDeleteCascade(t *testing.T) {
 	}
 	if err := svc.Admin.Restore(productID); err != nil {
 		t.Fatal(err)
+	}
+	var kept memberleveldomain.UserProductPrice
+	if err := db.Where("deleted_at IS NULL").First(&kept, exclusive.ID).Error; err != nil || kept.SKUID != sku.ID || kept.UserID != 42 || kept.DiscountRate.String() != exclusive.DiscountRate.String() {
+		t.Fatalf("exclusive price missing after restore: %+v %v", kept, err)
 	}
 	restored, err := repo.GetAdminByID(productID)
 	if err != nil || restored == nil || restored.IsActive || restored.InTrash || len(restored.SKUs) != 1 {

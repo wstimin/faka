@@ -1,5 +1,11 @@
 <template>
-  <div class="space-y-6">
+  <div v-if="appStore.isResellerTenant" class="rounded-2xl border bg-card p-7 shadow-sm">
+    <PanelHeading :title="t('personalCenter.affiliate.title')" :description="t('personalCenter.affiliate.subtitle')" :icon="Megaphone" />
+    <Alert class="mt-5" :class="pageAlertToneClass('warning')">
+      <AlertDescription>{{ t('personalCenter.affiliate.resellerUnavailable') }}</AlertDescription>
+    </Alert>
+  </div>
+  <div v-else class="space-y-6">
     <div class="rounded-2xl border bg-card p-7 shadow-sm">
       <PanelHeading :title="t('personalCenter.affiliate.title')" :description="t('personalCenter.affiliate.subtitle')" :icon="Megaphone">
         <template #actions>
@@ -16,6 +22,9 @@
       </div>
 
       <template v-else-if="dashboard?.opened">
+        <Alert v-if="dashboard.status === 'disabled'" class="mb-5" :class="pageAlertToneClass('warning')">
+          <AlertDescription>{{ t('personalCenter.affiliate.disabledNotice') }}</AlertDescription>
+        </Alert>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div class="rounded-xl border p-4 md:col-span-2">
             <div class="text-xs text-muted-foreground">{{ t('personalCenter.affiliate.affiliateCode') }}</div>
@@ -97,7 +106,7 @@
           />
         </div>
         <div class="flex items-end">
-          <Button type="submit" :disabled="submittingWithdraw" class="h-11 w-full px-5 font-bold">
+          <Button type="submit" :disabled="submittingWithdraw || dashboard?.status === 'disabled'" class="h-11 w-full px-5 font-bold">
             {{ submittingWithdraw ? t('personalCenter.affiliate.withdrawing') : t('personalCenter.affiliate.withdrawSubmit') }}
           </Button>
         </div>
@@ -130,8 +139,8 @@
           </TableHeader>
           <TableBody>
             <TableRow v-for="item in commissions" :key="item.id">
-              <TableCell class="px-4 font-mono text-xs text-foreground">-</TableCell>
-              <TableCell class="px-4 font-mono text-xs text-foreground">{{ item.commission_amount }}</TableCell>
+              <TableCell class="px-4 tabular-nums text-xs text-foreground">-</TableCell>
+              <TableCell class="px-4 tabular-nums text-xs text-foreground">{{ item.commission_amount }}</TableCell>
               <TableCell class="px-4">
                 <Badge :variant="commissionStatusVariant(item.status)" size="sm">
                   {{ commissionStatusLabel(item.status) }}
@@ -178,7 +187,7 @@
           </TableHeader>
           <TableBody>
             <TableRow v-for="item in withdraws" :key="item.id">
-              <TableCell class="px-4 font-mono text-xs text-foreground">{{ item.amount }}</TableCell>
+              <TableCell class="px-4 tabular-nums text-xs text-foreground">{{ item.amount }}</TableCell>
               <TableCell class="px-4 text-xs text-muted-foreground">{{ item.channel }}</TableCell>
               <TableCell class="px-4">
                 <Badge :variant="withdrawStatusVariant(item.status)" size="sm">
@@ -342,6 +351,11 @@ const initialize = async () => {
   loading.value = true
   panelAlert.value = null
   await appStore.loadConfig()
+  // 分销子站不提供推广返利，直接展示提示，不请求 AFF 接口（后端也会拒绝）。
+  if (appStore.isResellerTenant) {
+    loading.value = false
+    return
+  }
   await loadDashboard()
   await reloadOpenedData()
   loading.value = false

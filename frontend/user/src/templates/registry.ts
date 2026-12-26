@@ -4,13 +4,13 @@ import { useAppStore } from '../stores/app'
  * 店面模板系统（站长全局切换 · 渐进并行迁移）
  *
  * - 当前激活模板优先级：本地预览覆盖(?template=) > 站点全局配置(storefront_template) > 上次访问时的模板 > 默认 classic
- * - classic 沿用 ../views/*；vault 和 liujin 的专属页面放在各自目录。
+ * - classic 沿用 ../views/*；vault、atelier 和 liujin 的专属页面放在各自目录。
  * - liujin 共用 vault 的购买页面；缺少的页面最终回退 classic。
  */
 
-export type StorefrontTemplate = 'classic' | 'vault' | 'liujin'
+export type StorefrontTemplate = 'classic' | 'vault' | 'liujin' | 'atelier'
 
-export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'liujin']
+export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'liujin', 'atelier']
 export const DEFAULT_TEMPLATE: StorefrontTemplate = 'classic'
 
 const OVERRIDE_KEY = 'dj-storefront-template'
@@ -87,9 +87,10 @@ export const getActiveTemplate = (): StorefrontTemplate => {
     return rememberedTemplate ?? DEFAULT_TEMPLATE
 }
 
-// vault 模板页面（按需动态加载）。key 形如 './vault/Home.vue'
+// 各独立模板页面（按需动态加载）。key 形如 './vault/Home.vue'、'./atelier/Home.vue'
 const vaultViews = import.meta.glob('./vault/**/*.vue')
 const liujinViews = import.meta.glob('./liujin/**/*.vue')
+const atelierViews = import.meta.glob('./atelier/**/*.vue')
 
 type ViewLoader = () => Promise<unknown>
 
@@ -107,6 +108,9 @@ export const templateView = (name: string, classicLoader: ViewLoader): ViewLoade
         // 鎏金复用成熟的购买页面，在自己的外壳中应用统一色彩与排版。
         if (template === 'vault' || template === 'liujin') {
             const loader = vaultViews[`./vault/${name}.vue`]
+            if (loader) return loader()
+        } else if (template === 'atelier') {
+            const loader = atelierViews[`./atelier/${name}.vue`]
             if (loader) return loader()
         }
         return classicLoader()

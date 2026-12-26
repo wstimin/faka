@@ -60,6 +60,7 @@ func newProductServiceForResellerPublicTest(t *testing.T) (catalogproductbootstr
 		&cardsecretdomain.Secret{},
 		&cardsecretdomain.Batch{},
 		&memberleveldomain.MemberLevelPrice{},
+		&memberleveldomain.UserProductPrice{},
 		&cartdomain.Item{},
 		&mappingdomain.Mapping{},
 		&mappingdomain.SKUMapping{},

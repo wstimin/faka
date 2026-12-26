@@ -52,6 +52,7 @@ const (
 	PaymentExceptionDuplicateSucceeded   = "duplicate_payment_succeeded"
 	PaymentExceptionClosedOrderSucceeded = "closed_order_payment_succeeded"
 	PaymentExceptionUnderpaidSucceeded   = "underpaid_payment_succeeded"
+	PaymentExceptionPayerIPMismatch      = "payer_ip_mismatch_payment_succeeded"
 )
 
 // 支付提供方常量
@@ -141,10 +142,12 @@ const (
 
 // 钱包充值状态常量
 const (
-	WalletRechargeStatusPending = "pending"
-	WalletRechargeStatusSuccess = "success"
-	WalletRechargeStatusFailed  = "failed"
-	WalletRechargeStatusExpired = "expired"
+	WalletRechargeStatusPending           = "pending"
+	WalletRechargeStatusSuccess           = "success"
+	WalletRechargeStatusFailed            = "failed"
+	WalletRechargeStatusExpired           = "expired"
+	WalletRechargeStatusPartiallyRefunded = "partially_refunded"
+	WalletRechargeStatusRefunded          = "refunded"
 )
 
 // 推广返利状态常量
@@ -382,6 +385,7 @@ const (
 const (
 	QueueDefault                    = "default"
 	TaskOrderStatusEmail            = "order:status_email"
+	TaskWalletRechargeRefundEmail   = "wallet:recharge_refund_email"
 	TaskOrderAutoFulfill            = "order:auto_fulfill"
 	TaskOrderTimeoutCancel          = "order:timeout_cancel"
 	TaskWalletRechargeExpire        = "wallet_recharge:timeout_expire"
@@ -481,12 +485,15 @@ const (
 	SettingFieldSiteCurrency           = "currency"
 	SettingFieldStorefrontTemplate     = "storefront_template"
 	SettingFieldPaymentExpireMinutes   = "payment_expire_minutes"
+	SettingFieldSiteDefaultTheme       = "default_theme"
 
 	SettingKeyNavConfig = "nav_config"
 
 	SettingKeyWalletConfig        = "wallet_config"
 	SettingFieldWalletOnlyPayment = "wallet_only_payment"
 
+	SettingKeyCheckoutConfig               = "checkout_config"
+	SettingFieldDefaultPaymentChannelID    = "default_payment_channel_id"
 	SettingKeyPaymentConfig                = "payment_config"
 	SettingFieldCustomerFeeEnabled         = "customer_fee_enabled"
 	SettingFieldReuseLegacyOrderFeePayment = "reuse_legacy_order_fee_payment"
@@ -534,7 +541,16 @@ const (
 	StorefrontTemplateClassic = "classic"
 	StorefrontTemplateVault   = "vault"
 	StorefrontTemplateLiujin  = "liujin"
+	StorefrontTemplateAtelier = "atelier"
 	StorefrontTemplateDefault = StorefrontTemplateClassic
+)
+
+// 站点默认主题常量（仅在用户未手动切换过主题时生效）
+const (
+	SiteThemeSystem  = "system"
+	SiteThemeLight   = "light"
+	SiteThemeDark    = "dark"
+	SiteThemeDefault = SiteThemeLight
 )
 
 // 站点语言常量

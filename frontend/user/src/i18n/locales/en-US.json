@@ -76,6 +76,33 @@
       "payWechat": "WeChat"
     }
   },
+  "atelier": {
+    "trustAuto": "24/7 automated instant delivery",
+    "autoShort": "Auto Delivery",
+    "manualShort": "Manual Delivery",
+    "buyShort": "Buy",
+    "quickSearch": "Quick Search",
+    "heroSubtitle": "Search by keyword or pick a category to inspect live stock and variants.",
+    "viewCard": "Cards",
+    "viewTable": "Table",
+    "catalogHeading": "All Products",
+    "receiptTitle": "Order Summary",
+    "receiptReady": "READY",
+    "receiptUnavailable": "UNAVAILABLE",
+    "receiptProduct": "Product",
+    "receiptSku": "Variant",
+    "receiptDelivery": "Delivery",
+    "receiptUnitQty": "Unit × Qty",
+    "receiptSubtotal": "Estimated Total",
+    "stepSku": "Select Variant",
+    "stepQty": "Configure Quantity",
+    "stepDetail": "Specifications & Details",
+    "changelogTag": "UPDATES",
+    "assurance": {
+      "autoDesc": "Automatically delivered upon payment",
+      "manualDesc": "Verified & delivered promptly"
+    }
+  },
   "breadcrumb": {
     "label": "Breadcrumb",
     "back": "Back to {name}"
@@ -128,7 +155,6 @@
     },
     "featured": {
       "title": "Featured Products",
-      "description": "Discover our premium collection of digital assets, curated for excellence.",
       "empty": "No products available",
       "viewAll": "View All Products"
     },
@@ -143,7 +169,6 @@
     }
   },
   "products": {
-    "subtitle": "Browse our featured products",
     "priceAria": "Price {price}",
     "promotionPriceAria": "Promotional price {price}",
     "originalPriceAria": "Original price {price}",
@@ -201,8 +226,12 @@
     "deliveryReassuranceManual": "After payment, your order is handled manually. Progress and results are posted to the order page and your email.",
     "loginToBuy": "Login to buy",
     "addToCart": "Add to cart",
+    "copyAffiliateLink": "Copy affiliate link",
+    "copyAffiliateLinkSuccess": "Affiliate link copied",
+    "copyAffiliateLinkFailed": "Copy failed, please copy it manually",
+    "affiliateRateHint": "Earn {rate}% commission by promoting this product",
+    "affiliateRateNone": "This product is not eligible for affiliate commission",
     "buyNow": "Buy now",
-    "categoryLabel": "Category",
     "fulfillmentLabel": "Fulfillment",
     "skuTitle": "Choose SKU",
     "skuRequired": "Please select a SKU before purchase",
@@ -317,6 +346,15 @@
       "recentOrdersTitle": "Recent orders",
       "viewAllOrders": "View all orders",
       "emptyOrders": "No recent orders"
+    },
+    "exclusivePrice": {
+      "title": "My exclusive prices",
+      "hint": "These products have a fixed price or an exclusive discount set just for you; it applies at checkout when it is lower than the regular and member prices",
+      "discountOff": "{off}% off",
+      "unavailable": "Product is off the shelf or unavailable",
+      "total": "{n} in total",
+      "showAll": "Show all ({n})",
+      "collapse": "Collapse"
     },
     "memberLevel": {
       "currentLevel": "Current Level",
@@ -548,6 +586,8 @@
       "rechargeStatus": {
         "pending": "Pending",
         "success": "Credited",
+        "partially_refunded": "Partially Refunded",
+        "refunded": "Refunded",
         "failed": "Failed",
         "expired": "Expired"
       },
@@ -581,6 +621,7 @@
     "affiliate": {
       "title": "Affiliate Center",
       "subtitle": "Track referrals and commissions, then submit withdraw requests",
+      "resellerUnavailable": "Affiliate rewards are not available on this site. Please use the main site.",
       "notOpened": "Affiliate is not enabled for your account yet. Open it to get your unique affiliate ID and promotion URL.",
       "openButton": "Open Affiliate",
       "opening": "Opening...",
@@ -588,6 +629,7 @@
       "affiliateCode": "Affiliate ID",
       "copyPromotionUrl": "Copy URL",
       "copySuccess": "Promotion URL copied",
+      "disabledNotice": "Your affiliate access has been disabled: no new commissions will be earned and withdrawals are paused. Please contact support if you have questions.",
       "conversionRate": "Conversion Rate",
       "conversionDetail": "Clicks {clicks} · Valid Orders {orders}",
       "pendingCommission": "Pending Commission",
@@ -915,6 +957,8 @@
       },
       "withdrawTable": {
         "amount": "Amount",
+        "fee": "Fee",
+        "actual": "Paid",
         "channel": "Channel",
         "status": "Status",
         "createdAt": "Created At",
@@ -1492,6 +1536,12 @@
       "cards": {
         "defaultMarkup": "Default markup",
         "defaultMarkupDescription": "Products without individual rules use the default markup to generate reseller prices.",
+        "defaultMarkupPlaceholder": "0.00",
+        "saveDefaultMarkup": "Save",
+        "savingDefaultMarkup": "Saving...",
+        "defaultMarkupSaveSuccess": "Default markup updated",
+        "defaultMarkupInvalid": "Enter a default markup from 0 to 99999999.99 with up to two decimal places",
+        "defaultMarkupExceeded": "Default markup cannot exceed the max markup limit ({max}%)",
         "maxMarkup": "Max markup",
         "maxMarkupDescription": "A cap of 0 means unlimited; pricing above the admin limit will be rejected.",
         "storefront": "Storefront",

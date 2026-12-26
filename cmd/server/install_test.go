@@ -23,7 +23,7 @@ func TestWebInstallationCreatesClosedDatabaseWithAdministratorAndSite(t *testing
 	if err := gormdb.InitDB("sqlite", path, gormdb.DBPoolConfig{MaxOpenConns: 1, MaxIdleConns: 1}, "release"); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db, _ := gormdb.DB.DB(); _ = db.Close(); gormdb.DB = previous })
+	t.Cleanup(func() { _ = gormdb.CloseDB(); gormdb.DB = previous })
 	admin, err := adminstore.New(gormdb.DB).GetByUsername(input.AdminUser)
 	if err != nil || admin == nil || !admin.IsSuper {
 		t.Fatal("administrator not initialized", err)

@@ -31,6 +31,8 @@ import (
 const requestIDKey = "request_id"
 const requestIDHeader = "X-Request-ID"
 const adminIsSuperContextKey = "admin_is_super"
+const adminSessionStartedAtKey = "admin_session_started_at"
+const adminTokenVersionKey = "admin_token_version"
 const authHeaderKey = "Authorization"
 const authSchemeBearer = "Bearer"
 
@@ -151,9 +153,14 @@ func getRequestID(c *gin.Context) string {
 	return ""
 }
 
-// JWTAuthMiddleware JWT 鉴权中间件
-func JWTAuthMiddleware(secretKey string, adminRepo admincontract.Store) gin.HandlerFunc {
+// JWTAuthMiddleware validates interactive JWTs. Admin routes may explicitly
+// supply a separate authenticator for opaque machine credentials.
+func JWTAuthMiddleware(secretKey string, adminRepo admincontract.Store, machineAuth ...gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if len(machineAuth) > 0 && machineAuth[0] != nil && isAdminAPITokenRequest(c) {
+			machineAuth[0](c)
+			return
+		}
 		if secretKey == "" {
 			msg := i18n.T(i18n.ResolveLocale(c), "error.jwt_secret_missing")
 			response.Unauthorized(c, msg)
@@ -211,6 +218,8 @@ func JWTAuthMiddleware(secretKey string, adminRepo admincontract.Store) gin.Hand
 			c.Set("admin_id", claims.AdminID)
 			c.Set("username", claims.Username)
 			c.Set(adminIsSuperContextKey, cached.IsSuper)
+			c.Set(adminSessionStartedAtKey, claims.SessionStartedAt)
+			c.Set(adminTokenVersionKey, claims.TokenVersion)
 			c.Next()
 			return
 		}
@@ -233,6 +242,8 @@ func JWTAuthMiddleware(secretKey string, adminRepo admincontract.Store) gin.Hand
 		c.Set("admin_id", claims.AdminID)
 		c.Set("username", claims.Username)
 		c.Set(adminIsSuperContextKey, admin.IsSuper)
+		c.Set(adminSessionStartedAtKey, claims.SessionStartedAt)
+		c.Set(adminTokenVersionKey, claims.TokenVersion)
 		c.Next()
 	}
 }

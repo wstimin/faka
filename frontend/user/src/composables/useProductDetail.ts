@@ -12,9 +12,10 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
 import { debounceAsync } from '../utils/debounce'
 import { buildSkuDisplayText, normalizeSkuId } from '../utils/sku'
-import { resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
+import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from './useProduct'
 import { toast } from './useToast'
+import { useAffiliateProductLink } from './useAffiliateProductLink'
 
 /**
  * 商品详情页的全部业务逻辑（数据加载、SKU/数量、促销/会员/批发定价、库存约束、
@@ -66,6 +67,10 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     const html = renderProductText(getLocalizedText(product.value?.content), true)
     return html.trim() === descriptionHtml.value.trim() ? '' : html
   })
+  const { canShareAffiliateLink, copyAffiliateLink, affiliateRateHint } = useAffiliateProductLink(
+    computed(() => String(product.value?.slug || '')),
+    { productId: () => Number(product.value?.id || 0), skuId: () => selectedSkuId.value },
+  )
   const relatedPosts = computed<any[]>(() => product.value?.related_posts || [])
   const formatRelatedPostDate = (dateString: string) => {
     if (!dateString) return ''
@@ -97,13 +102,17 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   })
 
   const ensureMemberLevels = () => {
+    void userProfileStore.loadMyProductPrices()
     if (userMemberLevelId.value > 0 && userProfileStore.memberLevels.length === 0) {
       void userProfileStore.loadMemberLevels()
     }
   }
 
   const getMemberPriceForSku = (skuId: number, basePrice: any): number | null => {
-    const price = resolveMemberPriceAmount(product.value, skuId, basePrice, userMemberLevelId.value, currentMemberDiscountRate.value)
+    const price = resolveMemberPriceAmount(
+      product.value, skuId, basePrice, userMemberLevelId.value, currentMemberDiscountRate.value,
+      userAuthStore.isAuthenticated ? userProfileStore.myProductPrices : [],
+    )
     return price === null ? null : Number(price)
   }
 
@@ -421,7 +430,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     skuManualStockTotal: normalizeManualStockTotal(sku?.manual_stock_total),
     skuManualStockLocked: normalizeStockNumber(sku?.manual_stock_locked),
     skuManualStockSold: normalizeStockNumber(sku?.manual_stock_sold),
-    skuAutoStockAvailable: normalizeStockNumber(sku?.auto_stock_available),
+    skuAutoStockAvailable: normalizeAutoStock(sku?.auto_stock_available),
     skuUpstreamStock: normalizeManualStockTotal(sku?.upstream_stock),
     skuStockStatus: String(sku?.stock_status || ''),
     skuStockDisplayMode: String(sku?.stock_display_mode || product.value?.stock_display_mode || ''),
@@ -567,6 +576,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
         currentImage.value = images.value[0] || ''
       }
       syncSelectedSku()
+      loading.value = false
       await nextTick()
       options.onLoaded?.()
     } catch (error) {
@@ -674,6 +684,10 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     ensureMemberLevels()
   })
 
+  watch(() => userAuthStore.user?.id, () => {
+    ensureMemberLevels()
+  })
+
   watch(
     () => selectedSkuId.value,
     () => {
@@ -725,6 +739,8 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     backToListTo,
     // 动作
     addToCart, buyNow, goLogin, loadProduct,
+    // 推广返利：复制带推广码的单品链接
+    canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
     // 移动端购买条
     mobileBarShowMemberPrice, mobileBarMemberPriceDisplay,
     mobileBarShowSkuPromotionPrice, mobileBarSkuPromotionPriceDisplay,

@@ -7,6 +7,9 @@ import type { PageAlert } from '../utils/alerts'
 import { useAppStore } from '../stores/app'
 import { useUserProfileStore } from '../stores/userProfile'
 import type { PublicMemberLevel } from '../api'
+import { useLocalized } from './useProduct'
+import { formatSkuSpecValues } from '../utils/sku'
+import { filterVisiblePersonalSections } from '../utils/tenantFeature'
 
 export type PersonalSection = 'overview' | 'profile' | 'security' | 'orders' | 'wallet' | 'giftCard' | 'affiliate' | 'reseller' | 'api'
 
@@ -51,7 +54,10 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
 
   const canAccessResellerConsole = computed(() => appStore.canAccessResellerConsole)
   const visibleSectionItems = computed(() => {
-    return sectionItems.filter((item) => item.key !== 'reseller' || canAccessResellerConsole.value)
+    return filterVisiblePersonalSections(sectionItems, {
+      isResellerTenant: appStore.isResellerTenant,
+      canAccessResellerConsole: canAccessResellerConsole.value,
+    })
   })
   const currentSection = computed<PersonalSection>(() => {
     if (sectionGetter() === 'reseller' && !canAccessResellerConsole.value) {
@@ -128,12 +134,56 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     return level.name[loc] || level.name['zh-CN'] || level.name['en'] || level.slug || t('personalCenter.memberLevel.defaultLevel')
   }
 
+  // 我的专属价：独立于会员等级，没有任何专属价时列表为空，由模板决定不渲染。
+  const { formatPrice, siteCurrency } = useLocalized()
+  const exclusivePriceItems = computed(() => {
+    const loc = locale.value as string
+    return userProfileStore.myProductPrices.map((row) => {
+      const titleMap = row.product_title || {}
+      const title = titleMap[loc] || titleMap['zh-CN'] || titleMap['en-US'] || titleMap['zh-TW'] || Object.values(titleMap)[0] || ''
+      const skuText = row.sku_id > 0
+        ? formatSkuSpecValues(row.sku_spec_values, loc) || row.sku_code || ''
+        : ''
+      const active = row.product_active === true && !!row.product_slug
+      // 折扣行的价格随原价浮动，这里只显示折数；具体折后价在商品详情页按当前价计算。
+      const rate = Number(row.discount_rate || 0)
+      const isDiscount = Number.isFinite(rate) && rate > 0 && rate < 100
+      return {
+        key: `${row.product_id}-${row.sku_id}`,
+        title: title || `#${row.product_id}`,
+        skuText,
+        priceText: isDiscount
+          ? t('personalCenter.exclusivePrice.discountOff', {
+              n: Number((rate / 10).toFixed(1)),
+              off: Number((100 - rate).toFixed(1)),
+            })
+          : formatPrice(row.price_amount, siteCurrency.value),
+        to: active ? `/products/${row.product_slug}` : '',
+        unavailable: !active,
+      }
+    })
+  })
+
+  // 概览只先展示前 N 条，其余点击展开，避免专属价很多时把最近订单挤到页面底部。
+  const EXCLUSIVE_PREVIEW_COUNT = 5
+  const exclusivePriceExpanded = ref(false)
+  const hasMoreExclusivePrices = computed(() => exclusivePriceItems.value.length > EXCLUSIVE_PREVIEW_COUNT)
+  const visibleExclusivePriceItems = computed(() => {
+    if (exclusivePriceExpanded.value || !hasMoreExclusivePrices.value) return exclusivePriceItems.value
+    return exclusivePriceItems.value.slice(0, EXCLUSIVE_PREVIEW_COUNT)
+  })
+  const toggleExclusivePrices = () => {
+    exclusivePriceExpanded.value = !exclusivePriceExpanded.value
+  }
+
   const initialize = async () => {
     globalAlert.value = null
     const [profileOk] = await Promise.all([
       userProfileStore.loadProfile(),
       userProfileStore.loadRecentOrders(5),
-      userProfileStore.loadMemberLevels(),
+      // 个人中心每次进入都强制刷新，后台改了折扣率/专属价不用整页刷新才能看到
+      userProfileStore.loadMemberLevels(true),
+      userProfileStore.loadMyProductPrices(true),
     ])
     if (!profileOk) {
       globalAlert.value = {
@@ -165,5 +215,10 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     discountText,
     isImagePath,
     levelName,
+    exclusivePriceItems,
+    visibleExclusivePriceItems,
+    hasMoreExclusivePrices,
+    exclusivePriceExpanded,
+    toggleExclusivePrices,
   }
 }
