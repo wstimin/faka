@@ -85,6 +85,17 @@ func CalculateLocalPrice(upstreamPrice, exchangeRate, markupPercent decimal.Deci
 	return CalculateMarkedUpPrice(converted, markupPercent, roundingMode)
 }
 
+// 加价顺序：换汇、百分比、每件固定金额、取整。零固定加价沿用原算法。
+func priceWithFixed(price, rate, percent decimal.Decimal, rounding string, fixed decimal.Decimal) decimal.Decimal {
+	if !fixed.IsPositive() {
+		return CalculateLocalPrice(price, rate, percent, rounding)
+	}
+	if !rate.IsPositive() {
+		rate = decimal.NewFromInt(1)
+	}
+	return roundLocalPrice(price.Mul(rate).Mul(decimal.NewFromInt(1).Add(percent.Div(hundred))).Add(fixed), rounding)
+}
+
 // CalculateMarkedUpPrice 根据加价百分比计算本地售价。
 // markupPercent=100 表示上浮 100%，即 upstream × 2。
 // markupPercent=0 时直接返回原价（向后兼容）。
@@ -97,6 +108,9 @@ func CalculateMarkedUpPrice(upstreamPrice, markupPercent decimal.Decimal, roundi
 	multiplier := decimal.NewFromInt(1).Add(markupPercent.Div(hundred))
 	result := upstreamPrice.Mul(multiplier)
 
+	return roundLocalPrice(result, roundingMode)
+}
+func roundLocalPrice(result decimal.Decimal, roundingMode string) decimal.Decimal {
 	if result.IsNegative() {
 		return decimal.Zero
 	}

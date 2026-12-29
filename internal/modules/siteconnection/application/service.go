@@ -90,6 +90,17 @@ func (s *Service) Create(input CreateInput) (*siteconnectiondomain.Connection, e
 		protocol = constants.ConnectionProtocolDujiaoNext
 	}
 
+	if protocol == constants.ConnectionProtocol16688 {
+		if input.PriceMarkupFixed < 0 {
+			return nil, siteconnectioncontract.ErrInvalid
+		}
+		input.ExchangeRate = 1
+		input.BaseURL = upstream.Supply16688URL
+		input.CallbackURL = ""
+	}
+	if protocol != constants.ConnectionProtocol16688 {
+		input.PriceMarkupFixed = 0
+	}
 	encryptedSecret, err := crypto.Encrypt(s.encryptKey, input.ApiSecret)
 	if err != nil {
 		return nil, err
@@ -121,6 +132,7 @@ func (s *Service) Create(input CreateInput) (*siteconnectiondomain.Connection, e
 		RetryIntervals:     retryIntervals,
 		ExchangeRate:       s.normalizeExchangeRate(input.ExchangeRate),
 		PriceMarkupPercent: decimal.NewFromFloat(input.PriceMarkupPercent),
+		PriceMarkupFixed:   decimal.NewFromFloat(input.PriceMarkupFixed).Round(2),
 		PriceRoundingMode:  roundingMode,
 		CategoryMarkups:    normalizeCategoryMarkups(input.CategoryMarkups),
 		AutoSyncPrice:      input.AutoSyncPrice,
@@ -144,6 +156,7 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 
 	// 记录定价配置旧值，用于判断本次保存是否需要重算已映射商品的本地售价。
 	prevExchangeRate := conn.ExchangeRate
+	prevFixed := conn.PriceMarkupFixed
 	prevMarkupPercent := conn.PriceMarkupPercent
 	prevRoundingMode := conn.PriceRoundingMode
 	prevCategoryMarkups := conn.CategoryMarkups
@@ -165,7 +178,14 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 		conn.ApiSecret = encrypted
 	}
 	if strings.TrimSpace(input.Protocol) != "" {
+		if strings.TrimSpace(input.Protocol) != conn.Protocol && (conn.Protocol == constants.ConnectionProtocol16688 || strings.TrimSpace(input.Protocol) == constants.ConnectionProtocol16688) {
+			return nil, siteconnectioncontract.ErrInvalid
+		}
 		conn.Protocol = strings.TrimSpace(input.Protocol)
+	}
+	if conn.Protocol == constants.ConnectionProtocol16688 {
+		conn.BaseURL = upstream.Supply16688URL
+		input.CallbackURL = ""
 	}
 	if input.CallbackURL != "" {
 		conn.CallbackURL = strings.TrimSpace(input.CallbackURL)
@@ -178,6 +198,15 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	}
 	if input.ExchangeRate != nil {
 		conn.ExchangeRate = s.normalizeExchangeRate(*input.ExchangeRate)
+	}
+	if conn.Protocol == constants.ConnectionProtocol16688 {
+		conn.ExchangeRate = decimal.NewFromInt(1)
+		if input.PriceMarkupFixed != nil {
+			if *input.PriceMarkupFixed < 0 {
+				return nil, siteconnectioncontract.ErrInvalid
+			}
+			conn.PriceMarkupFixed = decimal.NewFromFloat(*input.PriceMarkupFixed).Round(2)
+		}
 	}
 	if input.PriceMarkupPercent != nil {
 		conn.PriceMarkupPercent = decimal.NewFromFloat(*input.PriceMarkupPercent)
@@ -204,7 +233,7 @@ func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Conn
 	// 避免「改了汇率但已有商品价格不联动」。重算为尽力而为：失败不影响连接保存本身，
 	// 仅记录告警，用户仍可通过「重新应用加价」手动补救。
 	priceConfigChanged := !conn.ExchangeRate.Equal(prevExchangeRate) ||
-		!conn.PriceMarkupPercent.Equal(prevMarkupPercent) ||
+		!conn.PriceMarkupPercent.Equal(prevMarkupPercent) || !conn.PriceMarkupFixed.Equal(prevFixed) ||
 		conn.PriceRoundingMode != prevRoundingMode ||
 		!categoryMarkupsEqual(conn.CategoryMarkups, prevCategoryMarkups)
 	if priceConfigChanged && s.markupReapplier != nil {

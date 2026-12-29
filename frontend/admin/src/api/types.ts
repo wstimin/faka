@@ -599,6 +599,7 @@ export interface AdminSiteConnection {
   last_ping_status?: string
   exchange_rate?: number
   price_markup_percent?: number
+  price_markup_fixed?: number
   price_rounding_mode?: string
   category_markups?: Record<string, number> | null
   auto_sync_price?: boolean

@@ -437,6 +437,7 @@ const (
 
 // 对接协议类型常量
 const (
+	ConnectionProtocol16688      = "16688"
 	ConnectionProtocolDujiaoNext = "dujiao-next"
 )
 

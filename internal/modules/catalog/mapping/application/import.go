@@ -184,12 +184,12 @@ func (s *Service) importUpstreamProductData(connectionID uint, conn *siteconnect
 		priceAmount = decimal.Zero
 	}
 	costPriceAmount := convertCurrency(priceAmount, exchangeRate) // 成本价 = 上游价格 × 汇率（本地币种，不含加价）
-	priceAmount = CalculateLocalPrice(priceAmount, exchangeRate, markupPercent, roundingMode)
+	priceAmount = priceWithFixed(priceAmount, exchangeRate, markupPercent, roundingMode, conn.PriceMarkupFixed)
 	if priceAmount.LessThanOrEqual(decimal.Zero) && len(upProduct.SKUs) > 0 {
 		// 取转换加价后 SKU 最低价
 		for _, sku := range upProduct.SKUs {
 			skuPrice, _ := decimal.NewFromString(sku.PriceAmount)
-			localPrice := CalculateLocalPrice(skuPrice, exchangeRate, markupPercent, roundingMode)
+			localPrice := priceWithFixed(skuPrice, exchangeRate, markupPercent, roundingMode, conn.PriceMarkupFixed)
 			if localPrice.GreaterThan(decimal.Zero) && (priceAmount.IsZero() || localPrice.LessThan(priceAmount)) {
 				priceAmount = localPrice
 				costPriceAmount = convertCurrency(skuPrice, exchangeRate)
@@ -212,6 +212,8 @@ func (s *Service) importUpstreamProductData(connectionID uint, conn *siteconnect
 	// 创建本地商品
 	product := productdomain.Product{
 		CategoryID:           categoryID,
+		MinPurchaseQuantity:  upProduct.MinPurchaseQuantity,
+		MaxPurchaseQuantity:  upProduct.MaxPurchaseQuantity,
 		Slug:                 slug,
 		SeoMetaJSON:          upProduct.SeoMeta,
 		TitleJSON:            upProduct.Title,
@@ -252,7 +254,7 @@ func (s *Service) importUpstreamProductData(connectionID uint, conn *siteconnect
 				)
 				skuPrice = decimal.Zero
 			}
-			localPrice := CalculateLocalPrice(skuPrice, exchangeRate, markupPercent, roundingMode)
+			localPrice := priceWithFixed(skuPrice, exchangeRate, markupPercent, roundingMode, conn.PriceMarkupFixed)
 			localSKU := productdomain.ProductSKU{
 				ProductID:       product.ID,
 				SKUCode:         upSKU.SKUCode,

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/dujiao-next/internal/constants"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	"github.com/dujiao-next/internal/upstream"
@@ -47,13 +48,16 @@ type session struct {
 
 var _ procurementcontract.UpstreamConnection = (*session)(nil)
 
+func (s *session) SingleAttempt() bool {
+	return s.connection.Protocol == constants.ConnectionProtocol16688
+}
 func (s *session) CallbackURL() string    { return s.connection.CallbackURL }
 func (s *session) RetryMax() int          { return s.connection.RetryMax }
 func (s *session) RetryIntervals() string { return s.connection.RetryIntervals }
 
 func (s *session) CreateOrder(ctx context.Context, request procurementcontract.CreateOrderRequest) (*procurementcontract.CreateOrderResult, error) {
 	result, err := s.adapter.CreateOrder(ctx, upstream.CreateUpstreamOrderReq{
-		SKUID: request.SKUID, Quantity: request.Quantity, ManualFormData: request.ManualFormData,
+		MaxCost: request.MaxCost, SKUID: request.SKUID, Quantity: request.Quantity, ManualFormData: request.ManualFormData,
 		DownstreamOrderNo: request.DownstreamOrderNo, TraceID: request.TraceID, CallbackURL: request.CallbackURL,
 	})
 	if err != nil {
@@ -66,8 +70,16 @@ func (s *session) CreateOrder(ctx context.Context, request procurementcontract.C
 	}, nil
 }
 
-func (s *session) GetOrder(ctx context.Context, orderID uint) (*procurementcontract.UpstreamOrder, error) {
-	detail, err := s.adapter.GetOrder(ctx, orderID)
+func (s *session) GetOrder(ctx context.Context, orderID uint, orderNo string) (*procurementcontract.UpstreamOrder, error) {
+	var detail *upstream.UpstreamOrderDetail
+	var err error
+	if named, ok := s.adapter.(interface {
+		GetOrderByNumber(context.Context, uint, string) (*upstream.UpstreamOrderDetail, error)
+	}); ok {
+		detail, err = named.GetOrderByNumber(ctx, orderID, orderNo)
+	} else {
+		detail, err = s.adapter.GetOrder(ctx, orderID)
+	}
 	if err != nil {
 		return nil, err
 	}

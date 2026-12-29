@@ -89,13 +89,36 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	// Claim non-idempotent purchases before the HTTP call. A crash leaves a visible review record.
+	policy, ok := connection.(interface{ SingleAttempt() bool })
+	single := ok && policy.SingleAttempt()
+	if single {
+		if len(localOrder.Items) != 1 || procOrder.Currency != "CNY" || !procOrder.LocalSellAmount.IsPositive() || localOrder.RefundedAmount.IsPositive() {
+			s.rejectProcurement(procOrder, "16688 requires one product and a positive CNY order")
+			return nil
+		}
+		claimed, claimErr := s.procRepo.UpdateStatus(procOrder.ID, procOrder.Status, "review", map[string]interface{}{"error_message": "16688: verify purchase history before retrying", "updated_at": time.Now()})
+		if claimErr != nil {
+			return claimErr
+		}
+		if !claimed {
+			return nil
+		}
+		procOrder.Status = "review"
+		req.MaxCost = procOrder.LocalSellAmount.StringFixed(2)
+	}
 	resp, err := connection.CreateOrder(ctx, req)
+	if single && err != nil {
+		s.markProcurementError(procOrder, err.Error())
+		s.notifyProcurementFailure(procOrder, err.Error())
+		return nil
+	}
 	if err != nil {
 		return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request error: %v", err), true)
 	}
 
 	if !resp.OK {
-		retryable := isRetryableErrorCode(resp.ErrorCode)
+		retryable := !single && isRetryableErrorCode(resp.ErrorCode)
 		errMsg := resp.ErrorMessage
 		if errMsg == "" {
 			errMsg = resp.ErrorCode
@@ -138,7 +161,11 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 
 	// 入队轮询任务（30s 延迟，作为回调的 fallback）
 	if s.queue != nil {
-		_ = s.queue.EnqueuePoll(procOrder.ID, 30*time.Second)
+		delay := 30 * time.Second
+		if single {
+			delay = 0
+		}
+		_ = s.queue.EnqueuePoll(procOrder.ID, delay)
 	}
 
 	return nil

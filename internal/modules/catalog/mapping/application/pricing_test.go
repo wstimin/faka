@@ -264,3 +264,10 @@ func TestReapplyMarkupLocalSkipsMappingsWithoutCategoryTree(t *testing.T) {
 		t.Fatalf("unknown-category sku price = %s, want unchanged 10.00", got)
 	}
 }
+
+func TestSupplyFixedMarkup(t *testing.T) {
+	price := decimal.NewFromInt(100)
+	if got := priceWithFixed(price, decimal.NewFromInt(1), decimal.NewFromInt(25), "none", decimal.NewFromInt(5)); !got.Equal(decimal.NewFromInt(130)) {
+		t.Fatal(got)
+	}
+}

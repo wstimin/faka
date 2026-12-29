@@ -28,6 +28,7 @@ type Fulfillment struct {
 }
 
 type CreateOrderRequest struct {
+	MaxCost           string
 	SKUID             uint
 	Quantity          int
 	ManualFormData    jsonmap.JSON
@@ -63,7 +64,7 @@ type UpstreamConnection interface {
 	RetryMax() int
 	RetryIntervals() string
 	CreateOrder(ctx context.Context, request CreateOrderRequest) (*CreateOrderResult, error)
-	GetOrder(ctx context.Context, orderID uint) (*UpstreamOrder, error)
+	GetOrder(ctx context.Context, orderID uint, orderNo string) (*UpstreamOrder, error)
 	CancelOrder(ctx context.Context, orderID uint) error
 }
 

@@ -183,7 +183,7 @@ func (s *Service) SyncProduct(mappingID uint) error {
 			// 如果启用了自动同步价格，按加价比例更新本地售价和成本价。
 			// 分类树拿不到时跳过改价，避免按默认加价把售价改低。
 			if conn.AutoSyncPrice && markupReady {
-				newLocalPrice := CalculateLocalPrice(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
+				newLocalPrice := priceWithFixed(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode, conn.PriceMarkupFixed)
 				localSKU.PriceAmount = money.FromDecimal(newLocalPrice.Round(2))
 				localSKU.CostPriceAmount = money.FromDecimal(convertCurrency(upPrice, conn.ExchangeRate).Round(2))
 			}
@@ -202,7 +202,7 @@ func (s *Service) SyncProduct(mappingID uint) error {
 		}
 
 		skuPrice, _ := decimal.NewFromString(upSKU.PriceAmount)
-		localPrice := CalculateLocalPrice(skuPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
+		localPrice := priceWithFixed(skuPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode, conn.PriceMarkupFixed)
 		newLocalSKU := productdomain.ProductSKU{
 			ProductID:       mapping.LocalProductID,
 			SKUCode:         upSKU.SKUCode,
@@ -531,6 +531,10 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 		}
 	}
 
+	// 16688 仅提供完整代理目录。全量核对已撤销代理的货源，不停用本地映射。
+	if conn.Protocol == constants.ConnectionProtocol16688 {
+		updatedAfter = nil
+	}
 	// 游标按 UTC 记录并回传：上游库时间戳由 GORM 以 UTC 写入（gormdb NowFunc），
 	// SQLite 按文本比较时间，带上本地时区偏移会让同一时刻的变化永远比游标"更旧"而漏同步。
 	syncStartTime := time.Now().UTC()
@@ -630,6 +634,10 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 			}
 			// 全量模式 + 上游真实支持 include_inactive + 本次拉取完整：
 			// 下架商品也应在列表中，仍然 missing 即说明上游已软删除。
+			if conn.Protocol == constants.ConnectionProtocol16688 && fetchComplete && expectedTotal == len(upstreamProducts) {
+				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+				continue
+			}
 			if includesInactive && fetchComplete {
 				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now)
 				continue
@@ -747,7 +755,7 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 			localSKU.SpecValuesJSON = upSKU.SpecValues
 			localSKU.IsActive = upSKU.IsActive
 			if conn.AutoSyncPrice && applyPrice {
-				newLocalPrice := CalculateLocalPrice(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
+				newLocalPrice := priceWithFixed(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode, conn.PriceMarkupFixed)
 				localSKU.PriceAmount = money.FromDecimal(newLocalPrice.Round(2))
 				localSKU.CostPriceAmount = money.FromDecimal(convertCurrency(upPrice, conn.ExchangeRate).Round(2))
 			}
@@ -772,7 +780,7 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 				)
 				continue
 			}
-			localPrice := CalculateLocalPrice(skuPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
+			localPrice := priceWithFixed(skuPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode, conn.PriceMarkupFixed)
 			newLocalSKU := productdomain.ProductSKU{
 				ProductID:       mapping.LocalProductID,
 				SKUCode:         upSKU.SKUCode,

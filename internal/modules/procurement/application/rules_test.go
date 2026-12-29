@@ -1,11 +1,19 @@
 package application
 
 import (
-	"github.com/dujiao-next/internal/constants"
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
+	c "github.com/dujiao-next/internal/modules/procurement/contract"
+	d "github.com/dujiao-next/internal/modules/procurement/domain"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 )
 
 // ── Unit tests for pure functions ──
@@ -157,5 +165,63 @@ func TestIsUpstreamTransitionAllowed(t *testing.T) {
 		if got := isUpstreamTransitionAllowed(tc.current, tc.upstream); got != tc.want {
 			t.Errorf("(%s -> %s) = %v, want %v", tc.current, tc.upstream, got, tc.want)
 		}
+	}
+}
+
+type supplyStore struct {
+	c.Repository
+	mu    sync.Mutex
+	order d.Order
+}
+
+func (s *supplyStore) GetByID(id uint) (*d.Order, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	o := s.order
+	return &o, nil
+}
+func (s *supplyStore) UpdateStatus(id uint, from, to string, updates map[string]any) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.order.Status != from {
+		return false, nil
+	}
+	s.order.Status = to
+	return true, nil
+}
+
+type supplyLocal struct{ c.OrderRepository }
+
+func (s supplyLocal) GetByID(id uint) (*d.LocalOrder, error) {
+	return &d.LocalOrder{ID: id, OrderNo: "L1", Status: constants.OrderStatusPaid, Items: []d.LocalOrderItem{{SKUID: 1, Quantity: 1}}}, nil
+}
+
+type supplyProvider struct {
+	c.UpstreamConnection
+	calls atomic.Int32
+}
+
+func (s *supplyProvider) Open(id uint) (c.UpstreamConnection, error)    { return s, nil }
+func (s *supplyProvider) SingleAttempt() bool                           { return true }
+func (s *supplyProvider) CallbackURL() string                           { return "" }
+func (s *supplyProvider) FindUpstreamSKUID(id uint) (uint, bool, error) { return id, true, nil }
+func (s *supplyProvider) CreateOrder(ctx context.Context, r c.CreateOrderRequest) (*c.CreateOrderResult, error) {
+	s.calls.Add(1)
+	return nil, errors.New("purchase result unknown")
+}
+func TestSupplySinglePurchaseClaim(t *testing.T) {
+	repo := &supplyStore{order: d.Order{ID: 1, LocalOrderID: 1, Status: "pending", Currency: "CNY", LocalSellAmount: money.FromDecimal(decimal.NewFromInt(10))}}
+	provider := &supplyProvider{}
+	svc := NewService(Options{Repository: repo, Orders: supplyLocal{}, SKUMappings: provider, Connections: provider})
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { _ = svc.SubmitToUpstream(1) })
+	}
+	wg.Wait()
+	if repo.order.Status != "review" || provider.calls.Load() != 1 {
+		t.Fatal(repo.order.Status, provider.calls.Load())
+	}
+	if svc.RetryManual(1) == nil {
+		t.Fatal("unverified purchase must not be retried")
 	}
 }

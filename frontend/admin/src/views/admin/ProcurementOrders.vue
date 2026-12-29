@@ -94,6 +94,7 @@ const handleDownloadUpstreamPayload = async (orderId: number) => {
 const statusOptions = [
   { value: '__all__', key: 'procurement.filters.allStatus' },
   { value: 'pending', key: 'procurement.status.pending' },
+  { value: 'review', key: 'procurement.status.review' },
   { value: 'accepted', key: 'procurement.status.accepted' },
   { value: 'rejected', key: 'procurement.status.rejected' },
   { value: 'failed', key: 'procurement.status.failed' },

@@ -12,6 +12,7 @@ type CreateInput struct {
 	RetryIntervals     string  `json:"retry_intervals"`
 	ExchangeRate       float64 `json:"exchange_rate"`
 	PriceMarkupPercent float64 `json:"price_markup_percent"`
+	PriceMarkupFixed   float64 `json:"price_markup_fixed"`
 	PriceRoundingMode  string  `json:"price_rounding_mode"`
 	AutoSyncPrice      bool    `json:"auto_sync_price"`
 	// CategoryMarkups 按上游分类设置的加价百分比 {上游分类ID: 百分比}
@@ -30,6 +31,7 @@ type UpdateInput struct {
 	RetryIntervals     string   `json:"retry_intervals"`
 	ExchangeRate       *float64 `json:"exchange_rate"`
 	PriceMarkupPercent *float64 `json:"price_markup_percent"` // 指针类型，区分 0 和未传
+	PriceMarkupFixed   *float64 `json:"price_markup_fixed"`
 	PriceRoundingMode  *string  `json:"price_rounding_mode"`
 	AutoSyncPrice      *bool    `json:"auto_sync_price"`
 	// CategoryMarkups 为 nil（字段未传）时不修改；传 {} 表示清空所有分类加价。

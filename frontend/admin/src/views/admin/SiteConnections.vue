@@ -41,9 +41,20 @@ const form = reactive({
   retry_intervals: '30,60,120',
   exchange_rate: 1,
   price_markup_percent: 0,
+  price_markup_fixed: 0,
   price_rounding_mode: 'none',
   auto_sync_price: 'false',
 })
+const isSupply = computed(() => form.protocol === '16688')
+const changeProtocol = (value: unknown) => {
+  if (isEditing.value || (value !== '16688' && value !== 'dujiao-next') || value === form.protocol) return
+  form.protocol = value
+  form.base_url = isSupply.value ? 'https://www.16688.com.cn' : ''
+  form.api_key = form.api_secret = form.callback_url = ''
+  form.price_markup_fixed = 0
+  form.exchange_rate = 1
+  form.auto_sync_price = isSupply.value ? 'true' : 'false'
+}
 const reapplyingId = ref<number | null>(null)
 
 // 按上游分类加价：键为上游分类 ID，值为输入框内容（空表示沿用默认加价）
@@ -163,6 +174,7 @@ const resetForm = () => {
     retry_intervals: '30,60,120',
     exchange_rate: 1,
     price_markup_percent: 0,
+    price_markup_fixed: 0,
     price_rounding_mode: 'none',
     auto_sync_price: 'false',
   })
@@ -202,6 +214,7 @@ const openEditModal = (conn: AdminSiteConnection) => {
     })(),
     exchange_rate: conn.exchange_rate ?? 1,
     price_markup_percent: conn.price_markup_percent ?? 0,
+    price_markup_fixed: Number(conn.price_markup_fixed) || 0,
     price_rounding_mode: conn.price_rounding_mode || 'none',
     auto_sync_price: conn.auto_sync_price ? 'true' : 'false',
   })
@@ -231,6 +244,7 @@ const buildPayload = () => {
     retry_intervals: JSON.stringify(intervals),
     exchange_rate: Number(form.exchange_rate) || 1,
     price_markup_percent: Number(form.price_markup_percent) || 0,
+    price_markup_fixed: Number(form.price_markup_fixed) || 0,
     price_rounding_mode: form.price_rounding_mode,
     auto_sync_price: form.auto_sync_price === 'true',
     category_markups: buildCategoryMarkups(),
@@ -263,7 +277,7 @@ const buildCategoryMarkups = () => {
 // 否则只改名称/密钥也会把手动调过的售价全部覆盖。
 let pricingSnapshot = ''
 const pricingKey = (p: ReturnType<typeof buildPayload>) =>
-  JSON.stringify([p.exchange_rate, p.price_markup_percent, p.price_rounding_mode, p.category_markups])
+  JSON.stringify([p.exchange_rate, p.price_markup_percent, p.price_markup_fixed, p.price_rounding_mode, p.category_markups])
 
 const handleSubmit = async () => {
   if (!validate({ ...form } as Record<string, unknown>)) return
@@ -493,39 +507,41 @@ onMounted(() => {
               <p v-if="errors.name" class="text-xs text-destructive mt-1">{{ errors.name }}</p>
             </div>
             <div class="md:col-span-2">
+              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.protocol') }}</label>
+              <Select :model-value="form.protocol" :disabled="isEditing" @update:model-value="changeProtocol">
+                <SelectTrigger class="h-9 w-full">
+                  <SelectValue :placeholder="t('siteConnections.form.protocolPlaceholder')" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="dujiao-next">dujiao-next</SelectItem>
+                  <SelectItem value="16688">16688</SelectItem>
+                </SelectContent>
+              </Select>
+              <p v-if="isSupply" class="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-300">{{ t('siteConnections.form.supplyHint') }}</p>
+            </div>
+            <div class="md:col-span-2">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.baseUrl') }}</label>
-              <Input v-model="form.base_url" required :placeholder="t('siteConnections.form.baseUrlPlaceholder')" />
+              <Input v-model="form.base_url" :readonly="isSupply" required :placeholder="t('siteConnections.form.baseUrlPlaceholder')" />
               <p v-if="errors.base_url" class="text-xs text-destructive mt-1">{{ errors.base_url }}</p>
             </div>
             <div>
-              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.apiKey') }}</label>
-              <Input v-model="form.api_key" :placeholder="t('siteConnections.form.apiKeyPlaceholder')" />
+              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t(isSupply ? 'siteConnections.form.appId' : 'siteConnections.form.apiKey') }}</label>
+              <Input v-model="form.api_key" :placeholder="t(isSupply ? 'siteConnections.form.appId' : 'siteConnections.form.apiKeyPlaceholder')" />
               <p v-if="errors.api_key" class="text-xs text-destructive mt-1">{{ errors.api_key }}</p>
             </div>
             <div>
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.apiSecret') }}</label>
               <Input v-model="form.api_secret" type="password" :placeholder="t('siteConnections.form.apiSecretPlaceholder')" />
             </div>
-            <div>
-              <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.protocol') }}</label>
-              <Select v-model="form.protocol">
-                <SelectTrigger class="h-9 w-full">
-                  <SelectValue :placeholder="t('siteConnections.form.protocolPlaceholder')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="dujiao-next">dujiao-next</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
+            <div v-if="!isSupply">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.callbackUrl') }}</label>
               <Input v-model="form.callback_url" :placeholder="t('siteConnections.form.callbackUrlPlaceholder')" />
             </div>
-            <div>
+            <div v-if="!isSupply">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.retryMax') }}</label>
               <Input v-model.number="form.retry_max" type="number" min="0" placeholder="3" />
             </div>
-            <div>
+            <div v-if="!isSupply">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.retryIntervals') }}</label>
               <Input v-model="form.retry_intervals" placeholder="30,60,120" />
             </div>
@@ -534,7 +550,11 @@ onMounted(() => {
           <div class="border-t border-border pt-4">
             <h3 class="mb-3 text-sm font-medium text-foreground">{{ t('siteConnections.form.markupSection') }}</h3>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
+              <div v-if="isSupply">
+                <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.fixedMarkup') }}</label>
+                <Input v-model.number="form.price_markup_fixed" type="number" step="0.01" min="0" placeholder="0" />
+              </div>
+              <div v-else>
                 <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.exchangeRate') }}</label>
                 <Input v-model.number="form.exchange_rate" type="number" step="0.000001" min="0" placeholder="1" />
                 <p class="mt-1 text-xs text-muted-foreground">{{ t('siteConnections.form.exchangeRateHint') }}</p>
