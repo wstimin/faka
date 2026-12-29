@@ -60,6 +60,9 @@ func (s *Service) PollUpstreamStatus(procurementOrderID uint) error {
 		return s.requeuePoll(procOrder)
 	}
 
+	if handled, reviewErr := s.CheckSupplyDelivery(procOrder, detail); handled {
+		return reviewErr
+	}
 	mappedStatus := mapProcurementUpstreamStatus(detail.Status)
 	switch mappedStatus {
 	case "delivered":
@@ -198,6 +201,12 @@ func (s *Service) syncAcceptedOrder(ctx context.Context, procOrder *procurementd
 		return
 	}
 
+	if handled, reviewErr := s.CheckSupplyDelivery(procOrder, detail); handled {
+		if reviewErr != nil {
+			logger.Warnw("review_supply_delivery", "error", reviewErr)
+		}
+		return
+	}
 	mappedStatus := mapProcurementUpstreamStatus(detail.Status)
 	switch mappedStatus {
 	case "delivered", "canceled", "refunded", "partially_refunded":

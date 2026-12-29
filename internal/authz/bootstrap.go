@@ -157,6 +157,7 @@ func BuiltinRoleSeeds() []RoleSeed {
 				{Object: "/admin/procurement-orders/stats", Action: "GET"},
 				{Object: "/admin/procurement-orders/:id", Action: "GET"},
 				{Object: "/admin/procurement-orders/:id/upstream-payload/download", Action: "GET"},
+				{Object: "/admin/procurement-orders/:id/review", Action: "POST"},
 				{Object: "/admin/procurement-orders/:id/retry", Action: "POST"},
 				{Object: "/admin/procurement-orders/:id/cancel", Action: "POST"},
 				{Object: "/admin/reconciliation/run", Action: "POST"},

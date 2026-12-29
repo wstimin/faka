@@ -57,12 +57,12 @@ func (s *Service) SyncProduct(mappingID uint) error {
 		// 上游软删除 → 标记本地为 deleted，自动停用映射
 		if errors.Is(err, upstream.ErrUpstreamProductDeleted) {
 			now := time.Now()
-			return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now)
+			return s.markUpstreamUnavailable(mapping, conn.Protocol, mappingdomain.UpstreamStatusDeleted, now)
 		}
 		// 旧版上游下架兜底（新版上游下架返回 200 + is_active=false，走下方分支）
 		if errors.Is(err, upstream.ErrUpstreamProductUnavailable) {
 			now := time.Now()
-			return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+			return s.markUpstreamUnavailable(mapping, conn.Protocol, mappingdomain.UpstreamStatusInactive, now)
 		}
 		return fmt.Errorf("fetch upstream product: %w", err)
 	}
@@ -72,7 +72,7 @@ func (s *Service) SyncProduct(mappingID uint) error {
 	// 上游 200 但 is_active=false → 视为下架。
 	// 放在拉分类树之前：分类接口出问题时，上游下架的商品在本地仍然要能正常停用。
 	if !upProduct.IsActive {
-		return s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+		return s.markUpstreamUnavailable(mapping, conn.Protocol, mappingdomain.UpstreamStatusInactive, now)
 	}
 
 	// 记录上游分类并按分类解析加价（分类自身 → 父分类 → 连接默认）。
@@ -299,10 +299,11 @@ func (s *Service) syncUpstreamWholesalePrices(mapping *mappingdomain.Mapping, lo
 //   - 所有本地 SKU 下架
 //   - mapping.UpstreamStatus 写入对应状态
 //   - status==deleted 时同时停用映射（IsActive=false），避免后续白白调上游
-func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status string, now time.Time) error {
+func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, protocol, status string, now time.Time) error {
 	// 本地商品下架
 	localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(mapping.LocalProductID), 10))
-	if err == nil && localProduct != nil && localProduct.IsActive {
+	// 16688 只切换库存和 SKU，保留管理员对商品的上架选择。
+	if protocol != constants.ConnectionProtocol16688 && err == nil && localProduct != nil && localProduct.IsActive {
 		localProduct.IsActive = false
 		_ = s.products.Update(localProduct)
 	}
@@ -406,18 +407,10 @@ func (s *Service) SyncAllStock(cfg settingsintegration.UpstreamSyncConfig) error
 //     · 同步失败 → 返回 nil（容忍上游抖动，让缓存继续兜底）
 //     · 同步后仍 < requiredQty → 返回 mappingcontract.ErrUpstreamStockInsufficient
 //
-// 后台 "pre_order_stock_check_enabled" 关闭时整个方法直接返回 nil。
+// 16688 采购前强制询价；其余上游遵循后台 pre_order_stock_check_enabled。
 func (s *Service) EnsureUpstreamStockForOrder(localSKUID uint, requiredQty int) error {
 	if s == nil || s.skuMappings == nil || localSKUID == 0 || requiredQty <= 0 {
 		return nil
-	}
-
-	// 后台总开关
-	if s.settings != nil {
-		cfg, err := s.settings.GetUpstreamSyncConfig("")
-		if err == nil && !cfg.PreOrderStockCheckEnabled {
-			return nil
-		}
 	}
 
 	skuMapping, err := s.skuMappings.GetByLocalSKUID(localSKUID)
@@ -429,6 +422,47 @@ func (s *Service) EnsureUpstreamStockForOrder(localSKUID uint, requiredQty int) 
 	if skuMapping == nil {
 		// 没有上游映射 = 非上游商品
 		return nil
+	}
+	// 16688 无库存预占。即便本地有缓存，也要在收款前验证实际供货和询价能力。
+	if s.mappings != nil && s.connections != nil {
+		mapping, err := s.mappings.GetByID(skuMapping.ProductMappingID)
+		if err != nil {
+			return err
+		}
+		if mapping == nil {
+			return mappingcontract.ErrUpstreamStockInsufficient
+		}
+		conn := mapping.Connection
+		if conn == nil {
+			conn, err = s.connections.GetByID(mapping.ConnectionID)
+			if err != nil || conn == nil {
+				return mappingcontract.ErrUpstreamStockInsufficient
+			}
+		}
+		if conn.Protocol == constants.ConnectionProtocol16688 {
+			if !mapping.IsActive || conn.Status != constants.ConnectionStatusActive || skuMapping.UpstreamSKUID != mapping.UpstreamProductID {
+				return mappingcontract.ErrUpstreamStockInsufficient
+			}
+			adapter, err := s.connections.GetAdapter(conn)
+			if err != nil {
+				return mappingcontract.ErrUpstreamStockInsufficient
+			}
+			checker, ok := adapter.(interface {
+				CheckSupply(context.Context, uint, int) error
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			defer cancel()
+			if !ok || checker.CheckSupply(ctx, skuMapping.UpstreamSKUID, requiredQty) != nil {
+				return mappingcontract.ErrUpstreamStockInsufficient
+			}
+			return nil
+		}
+	}
+	if s.settings != nil {
+		cfg, err := s.settings.GetUpstreamSyncConfig("")
+		if err == nil && !cfg.PreOrderStockCheckEnabled {
+			return nil
+		}
 	}
 	if skuMapping.UpstreamStock < 0 {
 		// 无限库存
@@ -635,11 +669,11 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 			// 全量模式 + 上游真实支持 include_inactive + 本次拉取完整：
 			// 下架商品也应在列表中，仍然 missing 即说明上游已软删除。
 			if conn.Protocol == constants.ConnectionProtocol16688 && fetchComplete && expectedTotal == len(upstreamProducts) {
-				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+				_ = s.markUpstreamUnavailable(mapping, conn.Protocol, mappingdomain.UpstreamStatusInactive, now)
 				continue
 			}
 			if includesInactive && fetchComplete {
-				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now)
+				_ = s.markUpstreamUnavailable(mapping, conn.Protocol, mappingdomain.UpstreamStatusDeleted, now)
 				continue
 			}
 			// 拉取不完整（分页异常 / 翻页超限）或旧上游不支持 include_inactive：
@@ -655,7 +689,7 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 		}
 		// 上游 is_active=false → 标记为 inactive
 		if !upProduct.IsActive {
-			_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+			_ = s.markUpstreamUnavailable(mapping, conn.Protocol, mappingdomain.UpstreamStatusInactive, now)
 			continue
 		}
 		s.syncProductFromData(mapping, conn, &upProduct, &now, categoryParents, parentsOK)

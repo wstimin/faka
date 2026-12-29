@@ -49,6 +49,7 @@ type CreateOrderResult struct {
 }
 
 type UpstreamOrder struct {
+	DeliveryUnits  int
 	OrderID        uint
 	OrderNo        string
 	Status         string
@@ -80,6 +81,7 @@ type UseCase interface {
 	List(filter ListFilter) ([]procurementdomain.Order, int64, error)
 	StatsByStatus(filter ListFilter) (map[string]int64, error)
 	FillParentOrderNo(order *procurementdomain.Order)
+	ResolveReview(id uint, action, payload string) error
 	RetryManual(id uint) error
 	CancelManual(id uint) error
 }

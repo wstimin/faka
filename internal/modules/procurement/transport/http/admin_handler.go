@@ -18,6 +18,7 @@ type Service interface {
 	StatsByStatus(procurementcontract.ListFilter) (map[string]int64, error)
 	GetByID(id uint) (*procurementdomain.Order, error)
 	FillParentOrderNo(order *procurementdomain.Order)
+	ResolveReview(id uint, action, payload string) error
 	RetryManual(id uint) error
 	CancelManual(id uint) error
 }
@@ -219,6 +220,28 @@ func (h *AdminHandler) CancelProcurementOrder(c *gin.Context) {
 			return
 		}
 		ginutil.RespondError(c, response.CodeInternal, "error.procurement_cancel_failed", err)
+		return
+	}
+	response.Success(c, gin.H{"ok": true})
+}
+
+// ResolveReview reconciles a purchase without charging the upstream wallet.
+func (h *AdminHandler) ResolveReview(c *gin.Context) {
+	id, err := ginutil.ParseParamUint(c, "id")
+	var req struct {
+		Action  string `json:"action" binding:"required,oneof=not_charged deliver resume"`
+		Payload string `json:"payload" binding:"max=65536"`
+	}
+	if err != nil || c.ShouldBindJSON(&req) != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
+	if err = h.service.ResolveReview(id, req.Action, req.Payload); err != nil {
+		if errors.Is(err, procurementcontract.ErrStatusInvalid) || errors.Is(err, procurementcontract.ErrNotFound) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeInternal, "error.procurement_retry_failed", err)
 		return
 	}
 	response.Success(c, gin.H{"ok": true})

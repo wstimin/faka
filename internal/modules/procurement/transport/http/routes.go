@@ -10,6 +10,7 @@ func RegisterAdminRoutes(admin gin.IRoutes, handler *AdminHandler) {
 	admin.GET("/procurement-orders/stats", handler.GetProcurementOrderStats)
 	admin.GET("/procurement-orders/:id", handler.GetProcurementOrder)
 	admin.GET("/procurement-orders/:id/upstream-payload/download", handler.DownloadProcurementUpstreamPayload)
+	admin.POST("/procurement-orders/:id/review", handler.ResolveReview)
 	admin.POST("/procurement-orders/:id/retry", handler.RetryProcurementOrder)
 	admin.POST("/procurement-orders/:id/cancel", handler.CancelProcurementOrder)
 }

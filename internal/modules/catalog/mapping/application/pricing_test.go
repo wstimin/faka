@@ -1,8 +1,14 @@
 package application
 
 import (
+	"context"
+	"errors"
 	"strconv"
 	"testing"
+	"time"
+
+	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/upstream"
 
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
@@ -269,5 +275,77 @@ func TestSupplyFixedMarkup(t *testing.T) {
 	price := decimal.NewFromInt(100)
 	if got := priceWithFixed(price, decimal.NewFromInt(1), decimal.NewFromInt(25), "none", decimal.NewFromInt(5)); !got.Equal(decimal.NewFromInt(130)) {
 		t.Fatal(got)
+	}
+}
+
+type supplyMappingRows struct {
+	mappingcontract.MappingRepository
+	row *mappingdomain.Mapping
+}
+
+func (r supplyMappingRows) GetByID(uint) (*mappingdomain.Mapping, error) { return r.row, nil }
+func (r supplyMappingRows) Update(o *mappingdomain.Mapping) error        { *r.row = *o; return nil }
+
+type supplySKURows struct {
+	mappingcontract.SKUMappingRepository
+	row *mappingdomain.SKUMapping
+}
+
+func (r supplySKURows) GetByLocalSKUID(uint) (*mappingdomain.SKUMapping, error) { return r.row, nil }
+func (r supplySKURows) ListByProductMapping(uint) ([]mappingdomain.SKUMapping, error) {
+	return []mappingdomain.SKUMapping{*r.row}, nil
+}
+func (r supplySKURows) Update(o *mappingdomain.SKUMapping) error { *r.row = *o; return nil }
+
+type preflightSupplier struct {
+	upstream.Adapter
+	errorResult error
+	calls       int
+}
+
+func (s *preflightSupplier) CheckSupply(context.Context, uint, int) error {
+	s.calls++
+	return s.errorResult
+}
+
+type preflightProvider struct {
+	mappingcontract.ConnectionProvider
+	supplier *preflightSupplier
+}
+
+func (p preflightProvider) GetAdapter(*siteconnectiondomain.Connection) (upstream.Adapter, error) {
+	return p.supplier, nil
+}
+
+func TestSupplyPreflightAndAvailability(t *testing.T) {
+	conn := &siteconnectiondomain.Connection{Protocol: "16688", Status: constants.ConnectionStatusActive}
+	mapping := &mappingdomain.Mapping{ID: 1, Connection: conn, UpstreamProductID: 9, LocalProductID: 2, IsActive: true}
+	sku := &mappingdomain.SKUMapping{ProductMappingID: 1, LocalSKUID: 3, UpstreamSKUID: 9, UpstreamStock: 99, UpstreamIsActive: true}
+	local := &productdomain.Product{ID: 2, IsActive: true}
+	localSKU := &productdomain.ProductSKU{ID: 3, ProductID: 2, IsActive: true}
+	supply := &preflightSupplier{errorResult: errors.New("paused")}
+	svc := Service{connections: preflightProvider{supplier: supply}, mappings: supplyMappingRows{row: mapping}, skuMappings: supplySKURows{row: sku},
+		skus: &markupReapplySKUs{items: map[uint]*productdomain.ProductSKU{3: localSKU}}, products: &markupReapplyProducts{items: map[string]*productdomain.Product{"2": local}}}
+	if svc.EnsureUpstreamStockForOrder(3, 1) == nil || supply.calls != 1 {
+		t.Fatal("cached stock bypassed failed preflight")
+	}
+	supply.errorResult = nil
+	if err := svc.EnsureUpstreamStockForOrder(3, 1); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	remote := &upstream.UpstreamProduct{ID: 9, IsActive: true, SKUs: []upstream.UpstreamSKU{{ID: 9, IsActive: true, StockQuantity: 7, PriceAmount: "1.50"}}}
+	for _, listed := range []bool{true, false} {
+		local.IsActive = listed
+		if err := svc.markUpstreamUnavailable(mapping, conn.Protocol, mappingdomain.UpstreamStatusInactive, now); err != nil {
+			t.Fatal(err)
+		}
+		if local.IsActive != listed || localSKU.IsActive || sku.UpstreamStock != 0 {
+			t.Fatal("incorrect unavailable state")
+		}
+		svc.syncProductFromData(mapping, conn, remote, &now, nil, true)
+		if local.IsActive != listed || !localSKU.IsActive || sku.UpstreamStock != 7 {
+			t.Fatal("manual listing choice changed on restock")
+		}
 	}
 }

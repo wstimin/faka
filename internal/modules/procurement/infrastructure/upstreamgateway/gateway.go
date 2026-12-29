@@ -56,6 +56,9 @@ func (s *session) RetryMax() int          { return s.connection.RetryMax }
 func (s *session) RetryIntervals() string { return s.connection.RetryIntervals }
 
 func (s *session) CreateOrder(ctx context.Context, request procurementcontract.CreateOrderRequest) (*procurementcontract.CreateOrderResult, error) {
+	if s.SingleAttempt() && s.connection.Status != constants.ConnectionStatusActive {
+		return &procurementcontract.CreateOrderResult{ErrorCode: "forbidden", ErrorMessage: "16688: connection is not active"}, nil
+	}
 	result, err := s.adapter.CreateOrder(ctx, upstream.CreateUpstreamOrderReq{
 		MaxCost: request.MaxCost, SKUID: request.SKUID, Quantity: request.Quantity, ManualFormData: request.ManualFormData,
 		DownstreamOrderNo: request.DownstreamOrderNo, TraceID: request.TraceID, CallbackURL: request.CallbackURL,
@@ -84,7 +87,7 @@ func (s *session) GetOrder(ctx context.Context, orderID uint, orderNo string) (*
 		return nil, err
 	}
 	result := &procurementcontract.UpstreamOrder{
-		OrderID: detail.OrderID, OrderNo: detail.OrderNo, Status: detail.Status,
+		DeliveryUnits: detail.DeliveryUnits, OrderID: detail.OrderID, OrderNo: detail.OrderNo, Status: detail.Status,
 		Amount: detail.Amount, RefundedAmount: detail.RefundedAmount,
 		Currency: detail.Currency, RefundRecords: detail.RefundRecords,
 	}

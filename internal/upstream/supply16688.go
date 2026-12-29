@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	site "github.com/dujiao-next/internal/modules/siteconnection/domain"
@@ -61,6 +62,26 @@ func sign16688(action string, args map[string]any, secret string) string {
 
 var errRefused16688 = errors.New("16688 refused request")
 
+// Never echo upstream bodies, credentials or delivery data into admin errors or logs.
+func reason16688(msg string) string {
+	switch {
+	case strings.Contains(strings.ToLower(msg), "openapi") && (strings.Contains(msg, "不再恢复") || strings.Contains(msg, "暂停")):
+		return "平台已暂停 OpenAPI，请等待官方恢复"
+	case strings.Contains(msg, "签名验证失败"):
+		return "签名验证失败，请核对应用凭证和签名参数"
+	case strings.Contains(msg, "请求已过期"):
+		return "请求已过期，请检查服务器时间"
+	case strings.Contains(msg, "请求重复"):
+		return "请求重复，请检查 nonce"
+	case strings.Contains(msg, "白名单"):
+		return "请核对平台的 IP 白名单要求"
+	case strings.Contains(msg, "权限不足"):
+		return "接口权限不足"
+	default:
+		return "请在 16688 官方在线调试页核对接口状态"
+	}
+}
+
 func (a *supply16688) call(ctx context.Context, action string, params map[string]any) (map[string]any, error) {
 	if err := pacerFor(Supply16688URL + "|" + a.app).wait(ctx); err != nil {
 		return nil, err
@@ -83,11 +104,18 @@ func (a *supply16688) call(ctx context.Context, action string, params map[string
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("16688 %s HTTP %d", action, resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		var failure struct{ Msg string }
+		if json.Unmarshal(body, &failure) != nil {
+			failure.Msg = string(body)
+		}
+		// An HTTP error is not proof that a purchase was refused.
+		return nil, fmt.Errorf("16688 %s HTTP %d：%s", action, resp.StatusCode, reason16688(failure.Msg))
 	}
 	var envelope struct {
 		Code json.Number
+		Msg  string
 		Data json.RawMessage
 	}
 	dec := json.NewDecoder(io.LimitReader(resp.Body, 8<<20))
@@ -95,7 +123,7 @@ func (a *supply16688) call(ctx context.Context, action string, params map[string
 		return nil, fmt.Errorf("16688 %s invalid response", action)
 	}
 	if envelope.Code == "0" {
-		return nil, fmt.Errorf("%w: %s", errRefused16688, action)
+		return nil, fmt.Errorf("%w: %s：%s", errRefused16688, action, reason16688(envelope.Msg))
 	}
 	if envelope.Code != "1" {
 		return nil, fmt.Errorf("16688 %s unknown code", action)
@@ -124,7 +152,12 @@ func (a *supply16688) Ping(ctx context.Context) (*PingResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &PingResult{SiteName: "16688", ProtocolVersion: "16688", Balance: field16688(d, "available_money", "balance"), Currency: "CNY"}, nil
+	// deposit_money is collateral, not a spendable balance.
+	balance := field16688(d, "platform_money", "available_money", "balance")
+	if _, err := decimal.NewFromString(balance); err != nil {
+		return nil, errors.New("16688 merchant/balance：未返回有效的平台钱包余额")
+	}
+	return &PingResult{SiteName: "16688", ProtocolVersion: "16688", Balance: balance, Currency: "CNY"}, nil
 }
 
 func (a *supply16688) ListCategories(context.Context) (*CategoryListResult, error) {
@@ -149,7 +182,8 @@ func product16688(g map[string]any) (UpstreamProduct, error) {
 	if err != nil || n < 0 {
 		n = 0
 	}
-	active := field16688(g, "status") != "0" && field16688(g, "delivery_method") != "3"
+	method := field16688(g, "delivery_method")
+	active := field16688(g, "status") != "0" && (method == "1" || method == "2")
 	if !active {
 		n = 0
 	}
@@ -181,6 +215,27 @@ func product16688(g map[string]any) (UpstreamProduct, error) {
 	return p, nil
 }
 
+// Cache only the mapping, never price, availability or credentials. All connections
+// still validate the goods number and source with their own signed detail request.
+var supplyNumbers = struct {
+	sync.RWMutex
+	values map[uint]string
+}{values: make(map[uint]string)}
+
+func rememberSupplyNumbers(rows []map[string]any) {
+	supplyNumbers.Lock()
+	defer supplyNumbers.Unlock()
+	for _, row := range rows {
+		no := field16688(row, "goods_no")
+		if len(no) > 128 {
+			continue
+		}
+		if len(supplyNumbers.values) >= 20000 {
+			clear(supplyNumbers.values)
+		}
+		supplyNumbers.values[supplyID(no)] = no
+	}
+}
 func (a *supply16688) page(ctx context.Context, page, size int) ([]map[string]any, int, error) {
 	data, err := a.call(ctx, "goods/list", map[string]any{"source": "supply", "page_no": page, "page_size": size})
 	if err != nil {
@@ -197,11 +252,12 @@ func (a *supply16688) page(ctx context.Context, page, size int) ([]map[string]an
 	rows := make([]map[string]any, 0, len(list))
 	for _, raw := range list {
 		row, ok := raw.(map[string]any)
-		if !ok || field16688(row, "goods_no") == "" || field16688(row, "source") == "local" {
+		if !ok || field16688(row, "goods_no") == "" || field16688(row, "source") != "supply" {
 			return nil, 0, errors.New("16688 unexpected supply item")
 		}
 		rows = append(rows, row)
 	}
+	rememberSupplyNumbers(rows)
 	return rows, total, nil
 }
 
@@ -231,6 +287,12 @@ func (a *supply16688) ListProducts(ctx context.Context, o ListProductsOpts) (*Pr
 }
 
 func (a *supply16688) goodsNumber(ctx context.Context, id uint) (string, error) {
+	supplyNumbers.RLock()
+	cached := supplyNumbers.values[id]
+	supplyNumbers.RUnlock()
+	if cached != "" {
+		return cached, nil
+	}
 	for page := 1; page <= 1000; page++ {
 		rows, total, err := a.page(ctx, page, 100)
 		if err != nil {
@@ -259,7 +321,7 @@ func (a *supply16688) GetProduct(ctx context.Context, id uint) (*UpstreamProduct
 		return nil, err
 	}
 	method := field16688(g, "delivery_method")
-	if (method != "1" && method != "2") || field16688(g, "goods_no") != no || field16688(g, "source") == "local" {
+	if (method != "1" && method != "2") || field16688(g, "goods_no") != no || field16688(g, "source") != "supply" {
 		return nil, ErrUpstreamProductUnavailable
 	}
 	p, err := product16688(g)

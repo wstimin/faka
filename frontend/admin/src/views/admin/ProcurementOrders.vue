@@ -94,6 +94,7 @@ const handleDownloadUpstreamPayload = async (orderId: number) => {
 const statusOptions = [
   { value: '__all__', key: 'procurement.filters.allStatus' },
   { value: 'pending', key: 'procurement.status.pending' },
+  { value: 'manual_delivery', key: 'procurement.status.manual_delivery' },
   { value: 'review', key: 'procurement.status.review' },
   { value: 'accepted', key: 'procurement.status.accepted' },
   { value: 'rejected', key: 'procurement.status.rejected' },
@@ -218,7 +219,10 @@ const refresh = () => {
   refreshList(() => fetchOrders(pagination.page, { preserveRows: true }))
 }
 
+const reviewPayload = ref('')
+const resolving = ref(false)
 const openDetail = async (order: ProcurementOrderWithRelations) => {
+  reviewPayload.value = ''
   detailLoading.value = true
   showDetail.value = true
   detailOrder.value = order
@@ -231,7 +235,32 @@ const openDetail = async (order: ProcurementOrderWithRelations) => {
 
 const closeDetail = () => {
   showDetail.value = false
+  reviewPayload.value = ''
   detailOrder.value = null
+}
+
+const resolveReview = async (action: 'deliver' | 'resume' | 'not_charged') => {
+  const order = detailOrder.value
+  if (!order || resolving.value) return
+  const payload = action === 'deliver' ? reviewPayload.value.trim() : ''
+  const confirmed = await confirmAction({
+    description: t(action === 'not_charged' ? 'procurement.checkDebit' : 'procurement.checkDelivery', { id: order.id }),
+    confirmText: t('procurement.' + action),
+    variant: 'destructive',
+  })
+  if (!confirmed || detailOrder.value?.id !== order.id || resolving.value) return
+  resolving.value = true
+  try {
+    await adminAPI.reviewProcurementOrder(order.id, action, payload)
+    if (detailOrder.value?.id === order.id) closeDetail()
+    notifySuccess(t('procurement.resolved'))
+    fetchOrders(pagination.page)
+    fetchStats()
+  } catch {
+    notifyError(t('procurement.reviewFailed'))
+  } finally {
+    resolving.value = false
+  }
 }
 
 const handleRetry = async (order: ProcurementOrderWithRelations) => {
@@ -856,6 +885,18 @@ onMounted(() => {
           </div>
 
           <!-- Error detail -->
+          <section v-if="detailOrder.status === 'review' || detailOrder.status === 'manual_delivery'" class="space-y-3 rounded-lg border border-amber-400/60 bg-amber-500/5 p-4">
+            <h3 class="text-sm font-semibold">{{ t('procurement.resolveTitle') }}</h3>
+            <template v-if="detailOrder.status === 'review'">
+              <p class="text-sm text-muted-foreground">{{ t('procurement.reviewHint') }}</p>
+              <textarea v-model="reviewPayload" :aria-label="t('procurement.deliver')" :placeholder="t('procurement.cardHint')" maxlength="65536" rows="4" class="w-full rounded-md border bg-background p-3 font-mono text-sm" />
+              <div class="flex flex-wrap gap-2">
+                <Button :disabled="detailLoading || resolving || !reviewPayload.trim()" @click="resolveReview('deliver')">{{ t('procurement.deliver') }}</Button>
+                <Button v-if="!detailOrder.upstream_order_no" variant="outline" :disabled="detailLoading || resolving || !!reviewPayload.trim()" @click="resolveReview('not_charged')">{{ t('procurement.not_charged') }}</Button>
+              </div>
+            </template>
+            <Button v-else :disabled="resolving || detailLoading" @click="resolveReview('resume')">{{ t('procurement.resume') }}</Button>
+          </section>
           <div v-if="detailOrder.error_message" class="rounded-lg border border-red-200 bg-red-50/50">
             <div class="border-b border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 uppercase">
               {{ t('procurement.columns.errorMessage') }}

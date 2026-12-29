@@ -150,6 +150,7 @@ type UpstreamFulfillment struct {
 
 // UpstreamOrderDetail 上游订单详情
 type UpstreamOrderDetail struct {
+	DeliveryUnits  int                  `json:"-"`
 	OrderID        uint                 `json:"order_id"`
 	OrderNo        string               `json:"order_no"`
 	Status         string               `json:"status"`

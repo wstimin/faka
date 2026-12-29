@@ -1,6 +1,9 @@
 package application
 
-import procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+import (
+	"github.com/dujiao-next/internal/modules/procurement/application/review"
+	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+)
 
 type Options struct {
 	Repository         procurementcontract.Repository
@@ -16,6 +19,7 @@ type Options struct {
 }
 
 type Service struct {
+	review.Service
 	procRepo           procurementcontract.Repository
 	orderRepo          procurementcontract.OrderRepository
 	mappingRepo        procurementcontract.ProductMappingReader
@@ -31,11 +35,16 @@ type Service struct {
 var _ procurementcontract.UseCase = (*Service)(nil)
 
 func NewService(options Options) *Service {
-	return &Service{
+	s := &Service{
 		procRepo: options.Repository, orderRepo: options.Orders,
 		mappingRepo: options.ProductMappings, skuMapRepo: options.SKUMappings,
 		connections: options.Connections, queue: options.Queue,
 		orderLifecycle: options.OrderLifecycle, downstreamCallback: options.DownstreamCallback,
 		botNotifier: options.BotNotifier, notifications: options.Notifications,
 	}
+	s.Service = review.Service{Repository: s.procRepo, Orders: s.orderRepo, Notify: s.notifyProcurementFailure}
+	if s.orderLifecycle != nil {
+		s.Service.Deliver = s.HandleUpstreamCallback
+	}
+	return s
 }
